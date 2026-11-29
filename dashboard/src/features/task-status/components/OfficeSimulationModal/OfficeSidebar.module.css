@@ -1,0 +1,179 @@
+.sidebarColumn {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	min-width: 0;
+}
+
+.tabBar {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.35rem;
+}
+
+.tabButton {
+	padding: 0.4rem 0.55rem;
+	border: 2px solid var(--color-border);
+	border-radius: 8px;
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-size: 0.78rem;
+	font-weight: 800;
+	cursor: pointer;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.tabButton:hover {
+	background: var(--color-surface-yellow);
+}
+
+.tabButtonActive {
+	background: var(--color-surface-yellow);
+	box-shadow: 2px 2px 0 var(--color-border);
+}
+
+.drawerCard,
+.tickerCard {
+	padding: 0.85rem;
+}
+
+.drawerHeader {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin-bottom: 0.5rem;
+}
+
+.drawerTitle {
+	margin: 0;
+	font-size: 0.95rem;
+	font-weight: 900;
+}
+
+.drawerMeta {
+	margin: 0.15rem 0 0;
+	font-size: 0.78rem;
+	color: var(--color-muted);
+	font-weight: 700;
+}
+
+.drawerBadges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	margin-bottom: 0.6rem;
+}
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.15rem 0.45rem;
+	border: 1.5px solid var(--color-border);
+	border-radius: 6px;
+	font-size: 0.72rem;
+	font-weight: 800;
+	background: var(--color-surface);
+}
+
+.badgeRedacted {
+	background: var(--color-surface-red);
+}
+
+.drawerDetail {
+	margin: 0 0 0.6rem;
+	font-size: 0.82rem;
+	line-height: 1.4;
+	color: var(--color-text);
+	word-break: break-word;
+}
+
+.tickerList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	margin-top: 0.55rem;
+	max-height: 460px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.tickerItem {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.1rem;
+	width: 100%;
+	padding: 0.4rem 0.5rem;
+	text-align: left;
+	background: var(--color-background);
+	border: 1.5px solid var(--color-border);
+	border-radius: 6px;
+	cursor: pointer;
+	font-size: 0.76rem;
+}
+
+.tickerItem:hover {
+	background: var(--color-surface-yellow);
+}
+
+.tickerTime {
+	font-size: 0.68rem;
+	font-weight: 800;
+	color: var(--color-muted);
+}
+
+.messageSection {
+	margin-top: 0.75rem;
+	padding-top: 0.6rem;
+	border-top: 1.5px solid var(--color-border);
+	max-height: 320px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.messageHeading {
+	margin: 0 0 0.4rem;
+	font-size: 0.85rem;
+	font-weight: 900;
+}
+
+.messageGroupTitle {
+	margin: 0.5rem 0 0.3rem;
+	font-size: 0.74rem;
+	font-weight: 800;
+	color: var(--color-muted);
+	text-transform: uppercase;
+}
+
+.messageList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.messageItem {
+	padding: 0.45rem 0.5rem;
+	border: 1.5px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--color-background);
+}
+
+.messagePlaceholder {
+	border-style: dashed;
+	opacity: 0.8;
+}
+
+.messageText {
+	margin: 0 0 0.4rem;
+	font-size: 0.8rem;
+	line-height: 1.4;
+	word-break: break-word;
+}

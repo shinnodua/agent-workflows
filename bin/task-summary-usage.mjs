@@ -7,6 +7,8 @@ const sources = {
 	antigravity: "Antigravity CLI result",
 };
 const codexCounterSource = "Codex thread counters";
+const antigravityTranscriptSource = "Antigravity transcript logs";
+const claudeTranscriptSource = "Claude Code transcript logs";
 
 function count(value) {
 	if (!Number.isSafeInteger(value) || value < 0) {
@@ -165,7 +167,12 @@ function metadata(runtime, record) {
 		source:
 			runtime === "codex" && record.source === codexCounterSource
 				? codexCounterSource
-				: sources[runtime],
+				: runtime === "antigravity" &&
+						record.source === antigravityTranscriptSource
+					? antigravityTranscriptSource
+					: runtime === "claude" && record.source === claudeTranscriptSource
+						? claudeTranscriptSource
+						: sources[runtime],
 	};
 }
 

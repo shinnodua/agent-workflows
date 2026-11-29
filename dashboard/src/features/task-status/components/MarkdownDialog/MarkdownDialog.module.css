@@ -1,11 +1,11 @@
 @reference "../../../../styles.css";
 
 .backdrop {
-	@apply fixed inset-0 z-40 cursor-default bg-black/20;
+	@apply fixed inset-0 z-40 cursor-default overscroll-contain bg-black/20;
 }
 
 .drawer {
-	@apply fixed inset-y-0 right-0 z-50 min-w-[420px] max-w-[calc(100vw-48px)] overflow-hidden border-l-[4px] border-black bg-background shadow-neo-lg;
+	@apply fixed inset-y-0 right-0 z-50 min-w-[420px] max-w-[calc(100vw-48px)] overflow-hidden overscroll-contain border-l-[4px] border-black bg-background shadow-neo-lg;
 }
 
 @media (max-width: 467px) {
@@ -36,7 +36,7 @@
 }
 
 .body {
-	@apply grid min-w-0 flex-1 content-start gap-4 overflow-y-auto overflow-x-hidden p-5;
+	@apply flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden overscroll-contain p-5;
 }
 
 .header {

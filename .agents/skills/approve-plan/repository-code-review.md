@@ -51,6 +51,10 @@ review scope. Repositories with no task change need no review.
   with severity, file/line evidence, impact, and actionable remediation.
   Use `changes requested` for findings that prevent completion. Report
   non-blocking findings with an owner, even when the status is `clear`.
+- When the Office Simulation is in use, the coordinator may publish each
+  reviewer's verdict and key findings to the dashboard with
+  `workflows office set <feature-id> --role <tech-lead|security> --state reviewing --context review --detail "<finding>" --artifact <task-summary path>`.
+  Never include secrets; text is sanitized and capped.
 
 ## 3. Close the repository gate
 

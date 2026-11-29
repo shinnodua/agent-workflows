@@ -10,7 +10,9 @@ import {
 import { useState } from "react";
 import { Card, Input } from "../../../../shared/design-system";
 import type { HardnessCategory, HardnessScanReport } from "../../../../types";
+import { filterHardnessItems } from "../../utils/hardnessScanner";
 import styles from "./HardnessEngineeringPanel.module.css";
+import evidenceStyles from "./HardnessEvidence.module.css";
 
 type HardnessEngineeringPanelProps = {
 	report: HardnessScanReport;
@@ -41,22 +43,18 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 	const { items, totalChecked, totalItems, healthScore, notScanned } = report;
 	const violations = items.filter((item) => item.state === "violation").length;
 
-	const filteredItems = items.filter((item) => {
-		const matchesCategory =
-			activeCategory === "All" || item.category === activeCategory;
-		const matchesStatus =
-			activeStatusFilter === "all" ||
-			(activeStatusFilter === "checked" && item.checked) ||
-			(activeStatusFilter === "violation" && item.state === "violation") ||
-			(activeStatusFilter === "not-scanned" && item.state === "not-scanned");
-		const matchesQuery =
-			!searchQuery ||
-			item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-			item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-			item.category.toLowerCase().includes(searchQuery.toLowerCase());
-
-		return matchesCategory && matchesStatus && matchesQuery;
-	});
+	const statusFilter =
+		activeStatusFilter === "checked"
+			? "passed"
+			: activeStatusFilter === "violation"
+				? "violations"
+				: activeStatusFilter;
+	const filteredItems = filterHardnessItems(
+		items,
+		searchQuery,
+		activeCategory,
+		statusFilter,
+	);
 
 	function toggleExpand(id: string) {
 		setExpandedItemIds((prev) => {
@@ -77,10 +75,8 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 					<div className={styles.summaryTitleGroup}>
 						<ShieldCheck className={styles.summaryIcon} />
 						<div>
-							<h2 className="text-xl font-bold text-slate-900">
-								Code Quality Checklist
-							</h2>
-							<p className="text-sm font-medium text-slate-700">
+							<h2 className={styles.summaryTitle}>Code Quality Checklist</h2>
+							<p className={styles.summarySubtitle}>
 								Workspace scan of applied engineering principles & code
 								conventions
 							</p>
@@ -176,7 +172,7 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 			<div className={styles.itemList}>
 				{filteredItems.length === 0 ? (
 					<div className={styles.emptyState}>
-						<p className="font-bold text-slate-800">
+						<p className={styles.emptyStateText}>
 							No hardness checklist items match your current filter.
 						</p>
 					</div>
@@ -206,9 +202,7 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 											)}
 										</span>
 										<div>
-											<h3 className="text-base font-bold text-slate-900">
-												{item.title}
-											</h3>
+											<h3 className={styles.itemTitle}>{item.title}</h3>
 											<div className={styles.itemMeta}>
 												<span className={styles.categoryTag}>
 													{item.category}
@@ -232,7 +226,10 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 								<div className={styles.sectionsGrid}>
 									<div className={`${styles.sectionBox} ${styles.sectionDone}`}>
 										<div className={styles.sectionTitle}>
-											<CheckCircle2 size={16} className="text-emerald-600" />
+											<CheckCircle2
+												className={styles.sectionDoneIcon}
+												size={16}
+											/>
 											<span>What Was Done (Applied Details)</span>
 										</div>
 										<p className={styles.sectionText}>{item.whatWasDone}</p>
@@ -240,7 +237,7 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 
 									<div className={`${styles.sectionBox} ${styles.sectionTodo}`}>
 										<div className={styles.sectionTitle}>
-											<Wrench size={16} className="text-blue-600" />
+											<Wrench className={styles.sectionTodoIcon} size={16} />
 											<span>What Needs To Be Done (Action Items)</span>
 										</div>
 										<p className={styles.sectionText}>
@@ -250,9 +247,9 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 								</div>
 
 								{item.evidence.length > 0 ? (
-									<div className={styles.evidenceSection}>
+									<div className={evidenceStyles.evidenceSection}>
 										<button
-											className={styles.evidenceToggle}
+											className={evidenceStyles.evidenceToggle}
 											onClick={() => toggleExpand(item.id)}
 											type="button"
 										>
@@ -268,17 +265,20 @@ export function HardnessEngineeringPanel(props: HardnessEngineeringPanelProps) {
 										</button>
 
 										{isExpanded ? (
-											<div className={styles.evidenceList}>
+											<div className={evidenceStyles.evidenceList}>
 												{item.evidence.map((ev) => (
-													<div className={styles.evidenceItem} key={ev.file}>
-														<span className={styles.evidencePath}>
+													<div
+														className={evidenceStyles.evidenceItem}
+														key={ev.file}
+													>
+														<span className={evidenceStyles.evidencePath}>
 															{ev.file}
 														</span>
 														<span
 															className={
 																ev.status === "pass"
-																	? styles.evidenceDetail
-																	: styles.evidenceDetailViolation
+																	? evidenceStyles.evidenceDetail
+																	: evidenceStyles.evidenceDetailViolation
 															}
 														>
 															{ev.detail ?? ev.status}

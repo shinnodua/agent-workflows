@@ -1,6 +1,7 @@
 import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Card } from "../../../../shared/design-system";
+import { useBodyScrollLock } from "../../../../shared/useBodyScrollLock";
 import type { Artifact } from "../../../../types";
 import { renderMarkdownBlocks } from "../../utils/markdownRenderer/markdownRenderer";
 import { StatusBadge } from "../StatusBadge/StatusBadge";
@@ -31,6 +32,7 @@ export function MarkdownDialog(props: MarkdownDialogProps) {
 	} | null>(null);
 	const closeTimeout = useRef<number | null>(null);
 	const drawer = useRef<HTMLElement | null>(null);
+	useBodyScrollLock();
 	const blocks = renderMarkdownBlocks(artifact.content, {
 		artifacts,
 		currentArtifact: artifact,
