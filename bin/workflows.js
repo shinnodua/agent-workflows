@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { officeCommand } from "./office-sessions.mjs";
 import { taskSummaryCheckpointCommand } from "./task-summary-checkpoints.mjs";
 import { taskSummaryUsageCommand } from "./task-summary-usage.mjs";
 
@@ -87,6 +88,14 @@ try {
 		runCheck(resolveRoot(args));
 	} else if (command === "auto") {
 		autoMode(resolveRoot(args), passthroughArgs(args));
+	} else if (command === "office") {
+		console.log(
+			JSON.stringify(
+				officeCommand(resolveRoot(args), passthroughArgs(args)),
+				null,
+				2,
+			),
+		);
 	} else if (command === "summary") {
 		const summaryArgs = passthroughArgs(args);
 		if (["usage", "totals"].includes(summaryArgs[0])) {

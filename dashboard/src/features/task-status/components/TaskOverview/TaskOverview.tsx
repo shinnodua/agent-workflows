@@ -1,17 +1,28 @@
-import { CalendarDays, Search } from "lucide-react";
+import { Building2, CalendarDays, Play, Search } from "lucide-react";
 import { Button, Card } from "../../../../shared/design-system";
-import type { Artifact, TaskGroup } from "../../../../types";
+import type {
+	Artifact,
+	OfficeSessionSummaries,
+	TaskGroup,
+} from "../../../../types";
 import { type artifactTypes, taskArtifactTypes } from "../../taskStatusConfig";
 import { StatusBadge } from "../StatusBadge/StatusBadge";
 import styles from "./TaskOverview.module.css";
 
 type TaskOverviewProps = {
+	onOpenOffice: (task: TaskGroup) => void;
 	onSelectArtifact: (artifact: Artifact) => void;
+	officeSessionSummaries?: OfficeSessionSummaries;
 	taskGroups: TaskGroup[];
 };
 
 export function TaskOverview(props: TaskOverviewProps) {
-	const { onSelectArtifact, taskGroups } = props;
+	const {
+		onOpenOffice,
+		onSelectArtifact,
+		officeSessionSummaries = {},
+		taskGroups,
+	} = props;
 
 	return (
 		<section>
@@ -24,6 +35,8 @@ export function TaskOverview(props: TaskOverviewProps) {
 					taskGroups.map((task) => (
 						<TaskCard
 							key={task.key}
+							officeSummary={officeSessionSummaries[task.key]}
+							onOpenOffice={onOpenOffice}
 							onSelectArtifact={onSelectArtifact}
 							task={task}
 						/>
@@ -42,14 +55,21 @@ export function TaskOverview(props: TaskOverviewProps) {
 }
 
 function TaskCard(props: {
+	officeSummary?: OfficeSessionSummaries[string];
+	onOpenOffice: (task: TaskGroup) => void;
 	onSelectArtifact: (artifact: Artifact) => void;
 	task: TaskGroup;
 }) {
-	const { onSelectArtifact, task } = props;
+	const { officeSummary, onOpenOffice, onSelectArtifact, task } = props;
 
 	return (
 		<Card variant="white" className={styles.taskCard}>
-			<TaskCardHeader task={task} onSelectArtifact={onSelectArtifact} />
+			<TaskCardHeader
+				officeSummary={officeSummary}
+				onOpenOffice={onOpenOffice}
+				onSelectArtifact={onSelectArtifact}
+				task={task}
+			/>
 			<div className={styles.columns}>
 				{taskArtifactTypes.map((artifactType) => (
 					<TaskArtifactColumn
@@ -65,11 +85,18 @@ function TaskCard(props: {
 }
 
 function TaskCardHeader(props: {
-	task: TaskGroup;
+	officeSummary?: OfficeSessionSummaries[string];
+	onOpenOffice: (task: TaskGroup) => void;
 	onSelectArtifact: (artifact: Artifact) => void;
+	task: TaskGroup;
 }) {
-	const { task, onSelectArtifact } = props;
+	const { officeSummary, onOpenOffice, onSelectArtifact, task } = props;
 	const summary = task.summary;
+	const normalizedStatus = task.status.trim().toLowerCase();
+	const isLive =
+		normalizedStatus === "in-progress" ||
+		normalizedStatus === "blocked" ||
+		officeSummary?.mode === "live";
 
 	return (
 		<div className={styles.header}>
@@ -85,17 +112,34 @@ function TaskCardHeader(props: {
 					<p className={styles.description}>{task.description}</p>
 				) : null}
 				<p className={styles.key}>{task.key}</p>
-				{summary && summary !== "unavailable" ? (
-					<Button size="sm" onClick={() => onSelectArtifact(summary)}>
-						Task Summary
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						alignItems: "center",
+						gap: "0.5rem",
+					}}
+				>
+					{summary && summary !== "unavailable" ? (
+						<Button size="sm" onClick={() => onSelectArtifact(summary)}>
+							Task Summary
+						</Button>
+					) : (
+						<p className={styles.missing}>
+							{summary === "unavailable"
+								? "Summary unavailable"
+								: "No summary yet"}
+						</p>
+					)}
+					<Button
+						size="sm"
+						variant={isLive ? "lime" : "white"}
+						onClick={() => onOpenOffice(task)}
+					>
+						{isLive ? <Building2 size={14} /> : <Play size={14} />}
+						{isLive ? "Live Office" : "Replay Office"}
 					</Button>
-				) : (
-					<p className={styles.missing}>
-						{summary === "unavailable"
-							? "Summary unavailable"
-							: "No summary yet"}
-					</p>
-				)}
+				</div>
 			</div>
 			{task.updated ? (
 				<div className={styles.updated}>

@@ -135,3 +135,77 @@ export type ActionItem = {
 	artifact: Artifact;
 	date: string;
 };
+
+export type OfficeRoleId =
+	| "coordinator"
+	| "project-manager"
+	| "tech-lead"
+	| "ui-ux-designer"
+	| "backend-developer"
+	| "frontend-developer"
+	| "security";
+
+export type OfficeZone = "desk" | "meeting-room" | "lounge" | "review-bay";
+
+export type AgentWorkState =
+	| "working"
+	| "thinking"
+	| "meeting"
+	| "reviewing"
+	| "waiting-developer"
+	| "rate-limited"
+	| "token-exhausted"
+	| "completed"
+	| "idle";
+
+export type OfficeAgentState = {
+	roleId: OfficeRoleId;
+	label: string;
+	model?: string;
+	zone: OfficeZone;
+	state: AgentWorkState;
+	bubbleText?: string;
+	detailText?: string;
+	redacted?: boolean;
+	currentStep?: string;
+	activeArtifactPath?: string;
+	tokenUsage?: number;
+	retryAfterSec?: number;
+	updatedAt: string;
+};
+
+export type OfficeEvent = {
+	id: string;
+	timestamp: string;
+	roleId: OfficeRoleId;
+	fromZone?: OfficeZone;
+	toZone: OfficeZone;
+	state: AgentWorkState;
+	summary: string;
+};
+
+export type OfficeSessionMode = "live" | "replay" | "derived";
+
+export type OfficeSession = {
+	featureId: string;
+	title: string;
+	taskStatus: string;
+	currentStep?: string;
+	mode: OfficeSessionMode;
+	hasSessionFile: boolean;
+	totalTokens?: number;
+	meetingTopic?: string;
+	openQuestionsCount?: number;
+	agents: OfficeAgentState[];
+	events: OfficeEvent[];
+	updatedAt: string;
+};
+
+export type OfficeSessionSummary = {
+	mode: OfficeSessionMode;
+	waitingDeveloper: boolean;
+	rateLimited: boolean;
+	updatedAt: string;
+};
+
+export type OfficeSessionSummaries = Record<string, OfficeSessionSummary>;

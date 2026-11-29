@@ -9,6 +9,14 @@ import {
 	type FileScanResult,
 } from "./src/features/task-status/utils/hardnessScanner";
 import {
+	computeSessionEtag,
+	deleteOfficeSessionFile,
+	isSameOriginDeleteRequest,
+	loadOfficeSessionForFeature,
+	loadOfficeSessionSummaries,
+	parseValidatedFeatureId,
+} from "./src/features/task-status/utils/officeSessionServer";
+import {
 	readTaskSummaries,
 	readTaskSummaryEvidence,
 } from "./src/features/task-status/utils/taskSummaryFiles";
@@ -33,6 +41,7 @@ const workspaceRoot = path.resolve(
 const virtualModuleId = "virtual:workspace-artifacts";
 const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 const artifactEndpoint = "/__workspace-artifacts.json";
+const officeSessionEndpoint = "/__office-session.json";
 const workspaceConfig = loadWorkspaceConfig();
 const projectProfile = loadProjectProfile(workspaceConfig);
 const artifactTargets = buildArtifactTargets(workspaceConfig, projectProfile);
@@ -509,15 +518,86 @@ function sortArtifactsByTime(first: Artifact, second: Artifact) {
 function workspaceArtifactsPlugin(): Plugin {
 	function liveArtifacts(server: Pick<ViteDevServer, "middlewares">) {
 		server.middlewares.use((request, response, next) => {
-			if (request.url?.split("?")[0] !== artifactEndpoint) return next();
+			const pathname = request.url?.split("?")[0];
+			if (pathname === officeSessionEndpoint) {
+				if (request.method !== "GET" && request.method !== "DELETE") {
+					response.statusCode = 405;
+					response.setHeader("Allow", "GET, DELETE");
+					response.end("Method Not Allowed");
+					return;
+				}
+
+				const featureId = parseValidatedFeatureId(request.url);
+				if (!featureId) {
+					response.statusCode = 400;
+					response.setHeader("Content-Type", "application/json");
+					response.end(JSON.stringify({ error: "Invalid featureId" }));
+					return;
+				}
+
+				if (request.method === "DELETE") {
+					if (!isSameOriginDeleteRequest(request.headers)) {
+						response.statusCode = 403;
+						response.setHeader("Content-Type", "application/json");
+						response.end(JSON.stringify({ error: "Forbidden origin" }));
+						return;
+					}
+					try {
+						const result = deleteOfficeSessionFile(workspaceRoot, featureId);
+						response.setHeader("Cache-Control", "no-store");
+						response.setHeader("Content-Type", "application/json");
+						response.end(JSON.stringify(result));
+					} catch {
+						response.statusCode = 400;
+						response.setHeader("Content-Type", "application/json");
+						response.end(JSON.stringify({ error: "Unable to delete session" }));
+					}
+					return;
+				}
+
+				const artifacts = loadArtifacts();
+				const taskSummaries = readTaskSummaries(workspaceRoot);
+				const evidenceArtifacts = readTaskSummaryEvidence(workspaceRoot);
+				const session = loadOfficeSessionForFeature({
+					workspaceRoot,
+					featureId,
+					artifacts,
+					taskSummaries,
+					evidenceArtifacts,
+				});
+				const etag = computeSessionEtag(session);
+				if (request.headers["if-none-match"] === etag) {
+					response.statusCode = 304;
+					response.end();
+					return;
+				}
+				response.setHeader("Cache-Control", "no-store");
+				response.setHeader("ETag", etag);
+				response.setHeader("Content-Type", "application/json");
+				response.end(JSON.stringify(session));
+				return;
+			}
+
+			if (pathname !== artifactEndpoint) return next();
+
+			const payload = loadArtifactPayload();
+			const taskSummaries = readTaskSummaries(workspaceRoot);
+			const taskSummaryEvidence = readTaskSummaryEvidence(workspaceRoot);
+			const officeSessionSummaries = loadOfficeSessionSummaries({
+				workspaceRoot,
+				artifacts: payload.artifacts,
+				taskSummaries,
+				evidenceArtifacts: taskSummaryEvidence,
+			});
 
 			response.setHeader("Cache-Control", "no-store");
 			response.setHeader("Content-Type", "application/json");
 			response.end(
 				JSON.stringify({
-					...loadArtifactPayload(),
-					taskSummaries: readTaskSummaries(workspaceRoot),
-					taskSummaryEvidence: readTaskSummaryEvidence(workspaceRoot),
+					...payload,
+					taskSummaries,
+					taskSummaryEvidence,
+					officeSessionSummaries,
 				}),
 			);
 		});
