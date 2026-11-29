@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, Play, Search } from "lucide-react";
+import { Building2, CalendarDays, Coins, Play, Search } from "lucide-react";
 import { Button, Card } from "../../../../shared/design-system";
 import type {
 	Artifact,
@@ -6,6 +6,7 @@ import type {
 	TaskGroup,
 } from "../../../../types";
 import { type artifactTypes, taskArtifactTypes } from "../../taskStatusConfig";
+import { parseTotalTokensFromSummary } from "../../utils/summaryTokenParser";
 import { StatusBadge } from "../StatusBadge/StatusBadge";
 import styles from "./TaskOverview.module.css";
 
@@ -92,6 +93,10 @@ function TaskCardHeader(props: {
 }) {
 	const { officeSummary, onOpenOffice, onSelectArtifact, task } = props;
 	const summary = task.summary;
+	const totalTokens =
+		summary && summary !== "unavailable"
+			? parseTotalTokensFromSummary(summary.content)
+			: undefined;
 	const normalizedStatus = task.status.trim().toLowerCase();
 	const isLive =
 		normalizedStatus === "in-progress" ||
@@ -106,6 +111,12 @@ function TaskCardHeader(props: {
 					<span className={styles.artifactCount}>
 						{task.artifacts.length} artifacts
 					</span>
+					{totalTokens !== undefined && totalTokens > 0 ? (
+						<span className={styles.tokenCount}>
+							<Coins size={12} aria-hidden="true" />
+							{totalTokens.toLocaleString()} tokens
+						</span>
+					) : null}
 				</div>
 				<h2 className={styles.title}>{task.title}</h2>
 				{task.description ? (

@@ -1,9 +1,5 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
-import {
-	readCodexSnapshot,
-	verifyCodexChildSnapshots,
-} from "./codex-usage-snapshot.mjs";
+import { verifyCodexChildSnapshots } from "./codex-usage-snapshot.mjs";
 import {
 	atomicWrite,
 	readState,
@@ -11,45 +7,12 @@ import {
 	withFeatureLock,
 	writeMeasurement,
 } from "./task-summary-ledger.mjs";
+import {
+	buildCheckpointReceipt,
+	checkpointCoverageNote,
+	resolveRuntimeSnapshot,
+} from "./task-summary-snapshot-adapter.mjs";
 import { normalizeUsage } from "./task-summary-usage.mjs";
-
-const threadAliasPattern = /^[a-f0-9]{64}$/;
-
-function snapshotReport(snapshot) {
-	return {
-		method: "thread/tokenUsage/updated",
-		params: {
-			threadId: snapshot.threadAlias,
-			tokenUsage: { total: snapshot.total },
-		},
-	};
-}
-
-function checkpointReceipt(before, after, step, identity) {
-	if (
-		!before ||
-		!after ||
-		!threadAliasPattern.test(before.threadAlias) ||
-		before.threadAlias !== after.threadAlias ||
-		!(before.asOf < after.asOf)
-	)
-		return null;
-	const id = createHash("sha256")
-		.update(JSON.stringify([before.threadAlias, ...identity]))
-		.digest("hex");
-	try {
-		return normalizeUsage("codex", {
-			id: `checkpoint-${id}`,
-			step,
-			asOf: after.asOf,
-			before: snapshotReport(before),
-			report: snapshotReport(after),
-		});
-	} catch {
-		// A reset or incomplete native sample has no attributable interval.
-		return null;
-	}
-}
 
 function readEnvelope() {
 	try {
@@ -105,7 +68,7 @@ function checkpoint(
 			}
 			const sample = takeSnapshot();
 			sealed = {
-				receipt: checkpointReceipt(state.active.sample, sample, step, [
+				receipt: buildCheckpointReceipt(state.active.sample, sample, step, [
 					"main",
 					step,
 					attempt,
@@ -128,9 +91,7 @@ function checkpoint(
 			step,
 			sealed.receipt,
 			"Partial",
-			sealed.receipt
-				? "Main Codex thread measured. Reconcile any worker or unobserved usage."
-				: "No distinct, monotonic Codex counter was available for both boundaries.",
+			checkpointCoverageNote(sealed.receipt),
 		);
 	});
 }
@@ -151,7 +112,7 @@ function recordChild(
 			"Could not match both usage samples to the current thread's native child rollout.",
 		);
 	}
-	const receipt = checkpointReceipt(before, after, step, [
+	const receipt = buildCheckpointReceipt(before, after, step, [
 		"child",
 		before.asOf,
 		after.asOf,
@@ -213,14 +174,11 @@ function recordChild(
 	});
 }
 
-export function taskSummaryCheckpointCommand(
-	root,
-	args,
-	takeSnapshot = readCodexSnapshot,
-) {
+export function taskSummaryCheckpointCommand(root, args, takeSnapshot) {
+	const readSnapshot = () => resolveRuntimeSnapshot(takeSnapshot);
 	const [command, first, second, third, fourth, fifth, sixth] = args;
 	if (command === "snapshot" && args.length === 1) {
-		return { snapshot: takeSnapshot() };
+		return { snapshot: readSnapshot() };
 	}
 	if (
 		command === "checkpoint" &&
@@ -229,7 +187,7 @@ export function taskSummaryCheckpointCommand(
 	) {
 		return checkpoint(
 			root,
-			takeSnapshot,
+			readSnapshot,
 			first,
 			second,
 			third,
@@ -281,7 +239,7 @@ export function taskSummaryCheckpointCommand(
 			second,
 			third,
 			fourth,
-			takeSnapshot()?.threadAlias,
+			readSnapshot()?.threadAlias,
 			before,
 			after,
 		);

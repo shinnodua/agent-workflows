@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../../shared/design-system";
+import { useBodyScrollLock } from "../../../../shared/useBodyScrollLock";
 import type { Artifact, OfficeRoleId, TaskGroup } from "../../../../types";
 import {
 	applyReplayCursor,
@@ -87,6 +88,7 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 		() => initialDerived.mode !== "live",
 	);
 	const dialogRef = useRef<HTMLDivElement | null>(null);
+	useBodyScrollLock();
 
 	useEffect(() => {
 		setCameraFocus(session.mode !== "live");

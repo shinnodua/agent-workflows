@@ -8,105 +8,29 @@ import type {
 	OfficeZone,
 } from "../../../types";
 import {
-	DEFAULT_MEETING_DIALOGUE,
+	defaultAgents,
+	emitWorkflowStepEvents,
+	isTaskActive,
+	isTaskCompleted,
+	OFFICE_ROLES,
+	parseNextActionFromSummary,
+	parseStepFromSummary,
+	resolveBaseTimeMs,
+	safeArtifactPath,
+} from "./officeSessionDeriveHelpers";
+import {
 	findMeetingArtifact,
 	parseMeetingDialogue,
 	parseWorkflowSteps,
 } from "./officeSessionHistory";
 import {
-	isValidOfficeArtifactPath,
 	MAX_PREVIEW_SUMMARY_CHARS,
 	sanitizeReadText,
 	truncateBubbleText,
 } from "./officeSessionSanitize";
+import { parseTotalTokensFromSummary } from "./summaryTokenParser";
 
-export const OFFICE_ROLES: Array<{ roleId: OfficeRoleId; label: string }> = [
-	{ roleId: "coordinator", label: "Coordinator" },
-	{ roleId: "project-manager", label: "PM" },
-	{ roleId: "tech-lead", label: "Tech Lead" },
-	{ roleId: "ui-ux-designer", label: "UI/UX" },
-	{ roleId: "backend-developer", label: "Backend Dev" },
-	{ roleId: "frontend-developer", label: "Frontend Dev" },
-	{ roleId: "security", label: "Security" },
-];
-
-const MEETING_ROLES: OfficeRoleId[] = [
-	"coordinator",
-	"project-manager",
-	"tech-lead",
-	"ui-ux-designer",
-	"backend-developer",
-	"frontend-developer",
-	"security",
-];
-
-const DETERMINISTIC_FALLBACK_ISO = "2026-01-01T00:00:00.000Z";
-
-export function defaultAgents(now: string): OfficeAgentState[] {
-	return OFFICE_ROLES.map(({ roleId, label }) => ({
-		roleId,
-		label,
-		zone: "desk",
-		state: "idle",
-		updatedAt: now,
-	}));
-}
-
-function parseStepFromSummary(content: string): string | undefined {
-	return content.match(/^- Current step:\s*(.+)$/im)?.[1]?.trim();
-}
-
-function parseNextActionFromSummary(content: string): string | undefined {
-	return content
-		.match(/^- Next action or blocker, with owner:\s*(.+)$/im)?.[1]
-		?.trim();
-}
-
-function parseTotalTokensFromSummary(content: string): number | undefined {
-	const match = content.match(
-		/^- Cumulative input, output, and total tokens:[^\n]*?\btotal\s+(\d[\d,]*)/im,
-	);
-	if (!match?.[1]) return undefined;
-	const value = Number(match[1].replace(/,/g, ""));
-	return Number.isFinite(value) ? value : undefined;
-}
-
-export function isTaskActive(status: string): boolean {
-	const normalized = status.trim().toLowerCase();
-	return (
-		normalized === "in-progress" ||
-		normalized === "in progress" ||
-		normalized === "blocked" ||
-		normalized === "need-design"
-	);
-}
-
-function isTaskCompleted(status: string): boolean {
-	const normalized = status.trim().toLowerCase();
-	return normalized === "complete" || normalized === "completed";
-}
-
-function safeArtifactPath(rawPath: string | undefined): string | undefined {
-	if (!rawPath) return undefined;
-	const normalized = rawPath.trim().replace(/\\/g, "/");
-	return isValidOfficeArtifactPath(normalized) ? normalized : undefined;
-}
-
-function resolveBaseTimeMs(
-	summaryArtifact: Artifact | undefined,
-	artifacts: Artifact[] | undefined,
-	explicitNow: string | undefined,
-): number {
-	const candidate =
-		summaryArtifact?.modified ??
-		artifacts?.[0]?.modified ??
-		explicitNow ??
-		DETERMINISTIC_FALLBACK_ISO;
-	const parsed = Date.parse(candidate);
-	return Number.isFinite(parsed)
-		? parsed
-		: Date.parse(DETERMINISTIC_FALLBACK_ISO);
-}
+export { defaultAgents, isTaskActive, OFFICE_ROLES };
 
 export function deriveOfficeSession(options: {
 	featureId: string;
@@ -229,120 +153,15 @@ export function deriveOfficeSession(options: {
 		Boolean(meetingArtifact) ||
 		workflowSteps.some((s) => /meeting|sprint/i.test(s.step));
 
-	const emitStepEvents = (stepName: string, outcome?: string) => {
-		const lower = stepName.toLowerCase();
-		if (lower.includes("research")) {
-			pushAgentEvent("tech-lead", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Researching requirements and codebase",
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (
-			lower.includes("prd") &&
-			!lower.includes("approve") &&
-			!lower.includes("plan")
-		) {
-			pushAgentEvent("project-manager", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Drafting Product Requirements Document",
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (lower.includes("design")) {
-			pushAgentEvent("ui-ux-designer", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Designing UI/UX flows and specs",
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (lower.includes("meeting") || lower.includes("sprint")) {
-			for (const roleId of MEETING_ROLES) {
-				const line =
-					parsedMeeting.dialogue[roleId] ?? DEFAULT_MEETING_DIALOGUE[roleId];
-				pushAgentEvent(roleId, {
-					zone: "meeting-room",
-					state: "meeting",
-					stepLabel: stepName,
-					bubbleText: line,
-					detailText: line,
-					activeArtifactPath: meetingArtifactPath ?? firstArtifactPath,
-				});
-			}
-		} else if (lower.includes("plan")) {
-			pushAgentEvent("tech-lead", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Creating architecture & implementation plan",
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (lower.includes("implement")) {
-			pushAgentEvent("coordinator", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: "Coordinating implementation tasks",
-				activeArtifactPath: firstArtifactPath,
-			});
-			pushAgentEvent("backend-developer", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Implementing data models & utilities",
-				activeArtifactPath: firstArtifactPath,
-			});
-			pushAgentEvent("frontend-developer", {
-				zone: "desk",
-				state: "working",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Implementing UI components & interactions",
-				activeArtifactPath: firstArtifactPath,
-			});
-			if (lower.includes("review")) {
-				pushAgentEvent("tech-lead", {
-					zone: "review-bay",
-					state: "reviewing",
-					stepLabel: stepName,
-					bubbleText: "Tech Lead code review",
-					activeArtifactPath: firstArtifactPath,
-				});
-				pushAgentEvent("security", {
-					zone: "review-bay",
-					state: "reviewing",
-					stepLabel: stepName,
-					bubbleText: "Security review",
-					activeArtifactPath: firstArtifactPath,
-				});
-			}
-		} else if (lower.includes("review")) {
-			pushAgentEvent("tech-lead", {
-				zone: "review-bay",
-				state: "reviewing",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Code review",
-				activeArtifactPath: firstArtifactPath,
-			});
-			pushAgentEvent("security", {
-				zone: "review-bay",
-				state: "reviewing",
-				stepLabel: stepName,
-				bubbleText: "Security review",
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (lower.includes("validat")) {
-			pushAgentEvent("coordinator", {
-				zone: "review-bay",
-				state: "reviewing",
-				stepLabel: stepName,
-				bubbleText: outcome ?? "Running lint, typecheck, tests & build",
-				activeArtifactPath: firstArtifactPath,
-			});
-		}
-	};
+	const emitStepEvents = (stepName: string, outcome?: string) =>
+		emitWorkflowStepEvents({
+			stepName,
+			outcome,
+			firstArtifactPath,
+			meetingArtifactPath,
+			dialogue: parsedMeeting.dialogue,
+			pushAgentEvent,
+		});
 
 	if (workflowSteps.length > 0) {
 		for (const row of workflowSteps) {

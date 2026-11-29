@@ -35,16 +35,102 @@
 
 ## Token usage
 
-- Cumulative input, output, and total tokens: Unavailable.
-- Usage as of, coverage, and gaps: Unavailable (interactive session).
+- Cumulative input, output, and total tokens: 1,248,627 input, 149,643 output, 1,398,270 total.
+- Usage as of, coverage, and gaps: 2026-11-29T07:31:38.000Z · Partial (Reconstructed from 7 Antigravity transcript session(s).).
 
 | Step | Runtime and model | Usage source | Usage as of | Input | Output | Total | Coverage and gap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| Full workflow | antigravity / gemini-4-hydrogen-medium | Antigravity transcript logs | 2026-11-29T07:31:38.000Z | 1,248,627 | 149,643 | 1,398,270 | Partial. Reconstructed from 7 Antigravity transcript session(s). Antigravity reported 14,591,332 cache reads separately. The input column keeps provider-reported input. |
 
 ### Usage records
 
 ```json
-[]
+[
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-bae5323e77ed0c69",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T07:31:38.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 822684,
+    "output": 121383,
+    "total": 944067,
+    "cacheRead": 12121604
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-3a7a9e3a9bd5d0df",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T02:14:50.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 130252,
+    "output": 2453,
+    "total": 132705,
+    "cacheRead": 932141
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-8e0f08e497ccf69f",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T02:12:14.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 31168,
+    "output": 2705,
+    "total": 33873,
+    "cacheRead": 86595
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-8f3c9433df33767c",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T02:12:16.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 34929,
+    "output": 3350,
+    "total": 38279,
+    "cacheRead": 127660
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-2aec074c31611686",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T02:14:43.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 108237,
+    "output": 10435,
+    "total": 118672,
+    "cacheRead": 639132
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-e97037e49d9a53c6",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T07:29:37.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 47755,
+    "output": 4217,
+    "total": 51972,
+    "cacheRead": 229406
+  },
+  {
+    "runtime": "antigravity",
+    "id": "backfill-agy-d61a676032a45eff",
+    "step": "Full workflow",
+    "model": "gemini-4-hydrogen-medium",
+    "asOf": "2026-11-29T07:30:42.000Z",
+    "source": "Antigravity transcript logs",
+    "input": 73602,
+    "output": 5100,
+    "total": 78702,
+    "cacheRead": 454794
+  }
+]
 ```
 
 ## Final handoff
@@ -53,4 +139,4 @@
 - Breaking changes and rollout order: None. All CLI entry points, public exports, Vite endpoints, and `package.json` `"bin"`/`"files"` contracts are preserved.
 - Build, Run, and Roll out actions: None required beyond reviewing and committing the changes when ready.
 - Outstanding work and owners: None.
-- Final token totals and coverage: Unavailable (interactive session).
+- Final token totals and coverage: 1,248,627 input, 149,643 output, 1,398,270 total as of 2026-11-29T07:31:38.000Z. Partial (reconstructed from local session logs).

@@ -132,6 +132,7 @@
 	gap: 0.85rem;
 	padding: 0.85rem;
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	flex: 1;
 }
 
