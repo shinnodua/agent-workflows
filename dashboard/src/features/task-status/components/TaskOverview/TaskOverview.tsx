@@ -112,14 +112,7 @@ function TaskCardHeader(props: {
 					<p className={styles.description}>{task.description}</p>
 				) : null}
 				<p className={styles.key}>{task.key}</p>
-				<div
-					style={{
-						display: "flex",
-						flexWrap: "wrap",
-						alignItems: "center",
-						gap: "0.5rem",
-					}}
-				>
+				<div className={styles.cardActions}>
 					{summary && summary !== "unavailable" ? (
 						<Button size="sm" onClick={() => onSelectArtifact(summary)}>
 							Task Summary

@@ -1,44 +1,30 @@
 import {
 	ArrowLeft,
-	Bell,
 	Building2,
 	MessageSquare,
-	Pause,
-	Play,
 	Radio,
 	Trash2,
-	X,
+	Video,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Card } from "../../../../shared/design-system";
-import type {
-	Artifact,
-	OfficeAgentState,
-	OfficeRoleId,
-	OfficeSession,
-	TaskGroup,
-} from "../../../../types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "../../../../shared/design-system";
+import type { Artifact, OfficeRoleId, TaskGroup } from "../../../../types";
 import {
 	applyReplayCursor,
+	countAgentsByZone,
 	deriveOfficeSession,
+	findLinkedArtifact,
 	isValidOfficeArtifactPath,
-	truncateBubbleText,
 } from "../../utils/officeSession";
+import { OfficeAgentOverlay } from "./OfficeAgentOverlay";
+import floorStyles from "./OfficeFloorplan.module.css";
+import { OfficeFloorplanSvg } from "./OfficeFloorplanSvg";
+import { OfficeInspectorSidebar } from "./OfficeInspectorSidebar";
+import { OfficeScrubberFooter } from "./OfficeScrubberFooter";
 import styles from "./OfficeSimulationModal.module.css";
-import {
-	computeAgentCoordinates,
-	ROLE_META,
-	SVG_HEIGHT,
-	SVG_WIDTH,
-} from "./officeLayout";
-
-type FilterKind =
-	| "all"
-	| "working"
-	| "meeting"
-	| "review"
-	| "break"
-	| "blocked";
+import { computeAgentCoordinates, ROLE_META } from "./officeLayout";
+import { FILTER_OPTIONS, type FilterKind } from "./officeModalTypes";
+import { useOfficeSessionPolling } from "./useOfficeSessionPolling";
 
 type OfficeSimulationModalProps = {
 	task: TaskGroup;
@@ -49,33 +35,6 @@ type OfficeSimulationModalProps = {
 	onOpenArtifact: (artifact: Artifact) => void;
 	onSessionCleared: () => void;
 };
-
-const FILTER_OPTIONS: Array<{ id: FilterKind; label: string }> = [
-	{ id: "all", label: "All" },
-	{ id: "working", label: "Working" },
-	{ id: "meeting", label: "Meeting" },
-	{ id: "review", label: "Review" },
-	{ id: "break", label: "Break" },
-	{ id: "blocked", label: "Blocked" },
-];
-
-function matchesFilter(agent: OfficeAgentState, filter: FilterKind): boolean {
-	if (filter === "all") return true;
-	if (filter === "working") {
-		return agent.state === "working" || agent.state === "thinking";
-	}
-	if (filter === "meeting") return agent.zone === "meeting-room";
-	if (filter === "review") return agent.zone === "review-bay";
-	if (filter === "break") return agent.zone === "lounge";
-	if (filter === "blocked") {
-		return (
-			agent.state === "waiting-developer" ||
-			agent.state === "rate-limited" ||
-			agent.state === "token-exhausted"
-		);
-	}
-	return true;
-}
 
 export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 	const {
@@ -101,105 +60,37 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 		[task, evidenceArtifacts],
 	);
 
-	const [session, setSession] = useState<OfficeSession>(initialDerived);
+	const {
+		session,
+		confirmClear,
+		setConfirmClear,
+		isClearing,
+		errorBanner,
+		cursorIndex,
+		setCursorIndex,
+		isPlaying,
+		setIsPlaying,
+		speed,
+		setSpeed,
+		isScrubbing,
+		handleConfirmClear,
+	} = useOfficeSessionPolling({
+		featureKey: task.key.toLowerCase(),
+		initialDerived,
+		onSessionCleared,
+	});
+
 	const [selectedRole, setSelectedRole] = useState<OfficeRoleId | null>(null);
 	const [filter, setFilter] = useState<FilterKind>("all");
 	const [showBubbles, setShowBubbles] = useState(true);
-	const [confirmClear, setConfirmClear] = useState(false);
-	const [isClearing, setIsClearing] = useState(false);
-	const [errorBanner, setErrorBanner] = useState<string | null>(null);
-
-	const [cursorIndex, setCursorIndex] = useState<number | null>(null);
-	const [isPlaying, setIsPlaying] = useState(false);
-	const [speed, setSpeed] = useState<1 | 2 | 5>(1);
-
+	const [cameraFocus, setCameraFocus] = useState(
+		() => initialDerived.mode !== "live",
+	);
 	const dialogRef = useRef<HTMLDivElement | null>(null);
-	const etagRef = useRef<string | null>(null);
-	const [isTabVisible, setIsTabVisible] = useState(
-		typeof document === "undefined"
-			? true
-			: document.visibilityState === "visible",
-	);
-
-	const isScrubbing = cursorIndex !== null;
-
-	const fetchSession = useCallback(
-		async (signal?: AbortSignal) => {
-			try {
-				const headers: HeadersInit = {};
-				if (etagRef.current) {
-					headers["If-None-Match"] = etagRef.current;
-				}
-				const response = await fetch(
-					`/__office-session.json?featureId=${encodeURIComponent(task.key.toLowerCase())}`,
-					{ cache: "no-store", headers, signal },
-				);
-				if (response.status === 304) return;
-				if (!response.ok) {
-					setErrorBanner("Unable to load live session; showing derived state.");
-					return;
-				}
-				const nextEtag = response.headers.get("ETag");
-				if (nextEtag) etagRef.current = nextEtag;
-				const data = (await response.json()) as OfficeSession;
-				setSession(data);
-				setErrorBanner(null);
-			} catch (error) {
-				if (!signal?.aborted) {
-					setErrorBanner("Connection interrupted; showing last known state.");
-					console.warn("Office session fetch error:", error);
-				}
-			}
-		},
-		[task.key],
-	);
 
 	useEffect(() => {
-		function handleVisibility() {
-			const visible = document.visibilityState === "visible";
-			setIsTabVisible(visible);
-			if (visible && session.mode !== "replay" && !isScrubbing) {
-				fetchSession();
-			}
-		}
-		document.addEventListener("visibilitychange", handleVisibility);
-		return () =>
-			document.removeEventListener("visibilitychange", handleVisibility);
-	}, [fetchSession, isScrubbing, session.mode]);
-
-	useEffect(() => {
-		const controller = new AbortController();
-		fetchSession(controller.signal);
-
-		if (session.mode === "replay" || !isTabVisible || isScrubbing) {
-			return () => controller.abort();
-		}
-
-		const timer = window.setInterval(() => {
-			fetchSession(controller.signal);
-		}, 1500);
-
-		return () => {
-			controller.abort();
-			window.clearInterval(timer);
-		};
-	}, [fetchSession, isScrubbing, isTabVisible, session.mode]);
-
-	useEffect(() => {
-		if (!isPlaying || session.events.length === 0) return;
-		const intervalMs = Math.max(250, Math.round(1200 / speed));
-		const timer = window.setInterval(() => {
-			setCursorIndex((prev) => {
-				const current = prev ?? 0;
-				if (current >= session.events.length - 1) {
-					setIsPlaying(false);
-					return current;
-				}
-				return current + 1;
-			});
-		}, intervalMs);
-		return () => window.clearInterval(timer);
-	}, [isPlaying, session.events.length, speed]);
+		setCameraFocus(session.mode !== "live");
+	}, [session.mode]);
 
 	useEffect(() => {
 		dialogRef.current?.focus();
@@ -244,14 +135,10 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 		() => computeAgentCoordinates(displayedAgents),
 		[displayedAgents],
 	);
-
-	const zoneCounts = useMemo(() => {
-		const counts: Record<string, number> = {};
-		for (const agent of displayedAgents) {
-			counts[agent.zone] = (counts[agent.zone] ?? 0) + 1;
-		}
-		return counts;
-	}, [displayedAgents]);
+	const zoneCounts = useMemo(
+		() => countAgentsByZone(displayedAgents),
+		[displayedAgents],
+	);
 
 	const waitingAgent = displayedAgents.find(
 		(a) => a.state === "waiting-developer",
@@ -266,40 +153,40 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 		displayedAgents.find((a) => a.roleId === selectedRole) ?? null;
 
 	const linkedArtifact = useMemo(() => {
-		if (!selectedAgent?.activeArtifactPath) return null;
-		if (!isValidOfficeArtifactPath(selectedAgent.activeArtifactPath)) {
+		if (
+			!selectedAgent?.activeArtifactPath ||
+			!isValidOfficeArtifactPath(selectedAgent.activeArtifactPath)
+		) {
 			return null;
 		}
 		return (
-			[...artifacts, ...evidenceArtifacts].find(
-				(item) => item.relativePath === selectedAgent.activeArtifactPath,
+			findLinkedArtifact(
+				[...artifacts, ...evidenceArtifacts],
+				selectedAgent.activeArtifactPath,
 			) ?? null
 		);
 	}, [artifacts, evidenceArtifacts, selectedAgent]);
 
-	async function handleConfirmClear() {
-		setIsClearing(true);
-		try {
-			const response = await fetch(
-				`/__office-session.json?featureId=${encodeURIComponent(session.featureId)}`,
-				{ method: "DELETE" },
-			);
-			if (!response.ok) {
-				setErrorBanner("Failed to clear replay log.");
-				return;
-			}
-			etagRef.current = null;
-			setConfirmClear(false);
-			setCursorIndex(null);
-			setIsPlaying(false);
-			await fetchSession();
-			onSessionCleared();
-		} catch {
-			setErrorBanner("Failed to clear replay log.");
-		} finally {
-			setIsClearing(false);
+	const activeEvent =
+		cursorIndex !== null && session.events.length > 0
+			? session.events[Math.min(cursorIndex, session.events.length - 1)]
+			: null;
+	const activeSpeakerRoleId = activeEvent?.roleId ?? null;
+	const activeStepLabel = activeEvent?.stepLabel ?? session.currentStep;
+
+	const cameraTransform = useMemo(() => {
+		if (!cameraFocus || !activeEvent) return undefined;
+		switch (activeEvent.toZone) {
+			case "desk":
+				return "translate(2.5%, 2.5%) scale(1.06)";
+			case "meeting-room":
+				return "translate(-2.5%, 2.5%) scale(1.06)";
+			case "review-bay":
+				return "translate(2.5%, -2.5%) scale(1.06)";
+			case "lounge":
+				return "translate(-2.5%, -2.5%) scale(1.06)";
 		}
-	}
+	}, [activeEvent, cameraFocus]);
 
 	const canClearReplay = session.hasSessionFile && session.mode !== "live";
 	const modeClass =
@@ -328,10 +215,7 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 						</Button>
 						<div className={styles.titleGroup}>
 							<h2 className={styles.title} id="office-modal-title">
-								<Building2
-									size={16}
-									style={{ display: "inline", marginRight: 6 }}
-								/>
+								<Building2 className={styles.titleIcon} size={16} />
 								{session.title}
 							</h2>
 							<p className={styles.subtitle}>{session.featureId}</p>
@@ -349,11 +233,7 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 					</div>
 
 					<div className={styles.topControls}>
-						<fieldset
-							aria-label="Filter agents"
-							className={styles.filterGroup}
-							style={{ border: 0, margin: 0, padding: 0 }}
-						>
+						<fieldset aria-label="Filter agents" className={styles.filterGroup}>
 							{FILTER_OPTIONS.map((option) => (
 								<Button
 									key={option.id}
@@ -367,12 +247,25 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 						</fieldset>
 
 						<Button
+							aria-label="Toggle speech bubbles"
+							aria-pressed={showBubbles}
 							size="sm"
 							variant={showBubbles ? "blue" : "white"}
 							onClick={() => setShowBubbles((prev) => !prev)}
 						>
 							<MessageSquare size={14} />
 							Bubbles
+						</Button>
+
+						<Button
+							aria-label="Toggle camera follow"
+							aria-pressed={cameraFocus}
+							size="sm"
+							variant={cameraFocus ? "blue" : "white"}
+							onClick={() => setCameraFocus((prev) => !prev)}
+						>
+							<Video size={14} />
+							Camera
 						</Button>
 
 						{canClearReplay ? (
@@ -419,502 +312,105 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 							</div>
 						) : null}
 
-						<div className={styles.canvasScroll}>
-							<div className={styles.stage}>
-								<svg
-									aria-hidden="true"
-									className={styles.floorSvg}
-									viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+						<div
+							className={[
+								styles.cameraViewport,
+								cameraTransform ? styles.cameraViewportFocused : "",
+							]
+								.filter(Boolean)
+								.join(" ")}
+						>
+							<div className={styles.cameraHudTopLeft}>
+								<span
+									className={
+										isPlaying
+											? styles.recDot
+											: session.mode === "live" && !isScrubbing
+												? styles.liveDot
+												: styles.recPausedDot
+									}
+								/>
+								<span>
+									{isPlaying
+										? "REC"
+										: session.mode === "live" && !isScrubbing
+											? "LIVE"
+											: "PAUSED"}
+								</span>
+								<span>· CAM-01</span>
+								{activeStepLabel ? (
+									<span className={styles.recStepBadge}>{activeStepLabel}</span>
+								) : null}
+							</div>
+
+							<div className={styles.canvasScroll}>
+								<div
+									className={floorStyles.stage}
+									style={
+										cameraTransform ? { transform: cameraTransform } : undefined
+									}
 								>
-									<rect
-										x="0"
-										y="0"
-										width={SVG_WIDTH}
-										height={SVG_HEIGHT}
-										fill="#f6f4ee"
+									<OfficeFloorplanSvg anyBreak={anyBreak} session={session} />
+									<OfficeAgentOverlay
+										activeSpeakerRoleId={activeSpeakerRoleId}
+										coords={coords}
+										displayedAgents={displayedAgents}
+										filter={filter}
+										selectedRole={selectedRole}
+										showBubbles={showBubbles}
+										waitingAgent={waitingAgent}
+										zoneCounts={zoneCounts}
+										onSelectRole={setSelectedRole}
 									/>
-									{/* Workstations */}
-									<rect
-										x="18"
-										y="24"
-										width="490"
-										height="268"
-										rx="10"
-										fill="#ffffff"
-										stroke="#1c2430"
-										strokeWidth="2.5"
-									/>
-									<text
-										x="32"
-										y="48"
-										fontSize="13"
-										fontWeight="900"
-										fill="#1c2430"
-									>
-										WORKSTATIONS (DESKS)
-									</text>
-									{[96, 204, 312, 420].map((dx) => (
-										<rect
-											key={`d1-${dx}`}
-											x={dx - 34}
-											y="86"
-											width="68"
-											height="24"
-											rx="4"
-											fill="#bfe4ff"
-											stroke="#1c2430"
-											strokeWidth="2"
-										/>
-									))}
-									{[148, 268, 388].map((dx) => (
-										<rect
-											key={`d2-${dx}`}
-											x={dx - 34}
-											y="196"
-											width="68"
-											height="24"
-											rx="4"
-											fill="#bfe4ff"
-											stroke="#1c2430"
-											strokeWidth="2"
-										/>
-									))}
-
-									{/* Meeting Room */}
-									<rect
-										x="524"
-										y="24"
-										width="418"
-										height="268"
-										rx="10"
-										fill="#ffffff"
-										stroke="#1c2430"
-										strokeWidth="2.5"
-									/>
-									<text
-										x="540"
-										y="48"
-										fontSize="13"
-										fontWeight="900"
-										fill="#1c2430"
-									>
-										MEETING ROOM
-									</text>
-									<rect
-										x="546"
-										y="58"
-										width="374"
-										height="30"
-										rx="6"
-										fill="#fff1a8"
-										stroke="#1c2430"
-										strokeWidth="2"
-									/>
-									<text
-										x="558"
-										y="77"
-										fontSize="11"
-										fontWeight="800"
-										fill="#1c2430"
-									>
-										Whiteboard:{" "}
-										{session.meetingTopic ?? "Sprint / Architecture Sync"}
-										{session.openQuestionsCount !== undefined
-											? ` (${session.openQuestionsCount} open)`
-											: ""}
-									</text>
-									<rect
-										x="636"
-										y="144"
-										width="202"
-										height="62"
-										rx="24"
-										fill="#f6f4ee"
-										stroke="#1c2430"
-										strokeWidth="2"
-									/>
-
-									{/* Wall Kanban TV */}
-									<rect
-										x="388"
-										y="6"
-										width="184"
-										height="36"
-										rx="6"
-										fill="#1c2430"
-									/>
-									<text
-										x="480"
-										y="22"
-										textAnchor="middle"
-										fontSize="10"
-										fontWeight="800"
-										fill="#d8f99d"
-									>
-										{session.currentStep ?? session.taskStatus}
-									</text>
-									<text
-										x="480"
-										y="35"
-										textAnchor="middle"
-										fontSize="9"
-										fontWeight="700"
-										fill="#ffffff"
-									>
-										{session.totalTokens !== undefined
-											? `Tokens: ${session.totalTokens.toLocaleString()}`
-											: `Status: ${session.taskStatus}`}
-									</text>
-
-									{/* Review Bay */}
-									<rect
-										x="18"
-										y="308"
-										width="420"
-										height="234"
-										rx="10"
-										fill="#ffffff"
-										stroke="#1c2430"
-										strokeWidth="2.5"
-									/>
-									<text
-										x="32"
-										y="332"
-										fontSize="13"
-										fontWeight="900"
-										fill="#1c2430"
-									>
-										REVIEW BAY (CODE &amp; SECURITY)
-									</text>
-									<rect
-										x="86"
-										y="436"
-										width="274"
-										height="30"
-										rx="6"
-										fill="#ffd0df"
-										stroke="#1c2430"
-										strokeWidth="2"
-									/>
-
-									{/* Break Lounge / Pantry */}
-									<rect
-										x="454"
-										y="308"
-										width="488"
-										height="234"
-										rx="10"
-										fill={anyBreak ? "#fffbeb" : "#ffffff"}
-										stroke="#1c2430"
-										strokeWidth="2.5"
-									/>
-									<text
-										x="470"
-										y="332"
-										fontSize="13"
-										fontWeight="900"
-										fill="#1c2430"
-									>
-										BREAK LOUNGE / PANTRY
-									</text>
-									<rect
-										x="738"
-										y="316"
-										width="188"
-										height="26"
-										rx="6"
-										fill={anyBreak ? "#fff1a8" : "#f6f4ee"}
-										stroke="#1c2430"
-										strokeWidth="2"
-									/>
-									<text
-										x="832"
-										y="333"
-										textAnchor="middle"
-										fontSize="10"
-										fontWeight="900"
-										fill="#1c2430"
-									>
-										{anyBreak ? "COOLDOWN / BREAK ACTIVE" : "COFFEE & SNACKS"}
-									</text>
-									<rect
-										x="546"
-										y="428"
-										width="330"
-										height="30"
-										rx="8"
-										fill="#d8f99d"
-										stroke="#1c2430"
-										strokeWidth="2"
-									/>
-								</svg>
-
-								<div className={styles.overlayLayer}>
-									{waitingAgent ? (
-										<button
-											className={styles.doorbellButton}
-											type="button"
-											onClick={() => setSelectedRole(waitingAgent.roleId)}
-										>
-											<Bell size={13} />
-											Waiting for you
-										</button>
-									) : null}
-
-									{displayedAgents.map((agent) => {
-										const point = coords[agent.roleId];
-										const meta = ROLE_META[agent.roleId];
-										const isSelected = selectedRole === agent.roleId;
-										const dimmed = !matchesFilter(agent, filter);
-										const isUrgent =
-											agent.state === "waiting-developer" ||
-											agent.state === "rate-limited" ||
-											agent.state === "token-exhausted";
-										const crowded = (zoneCounts[agent.zone] ?? 0) >= 4;
-										const showAgentBubble =
-											showBubbles &&
-											Boolean(agent.bubbleText) &&
-											(!crowded || isSelected || isUrgent);
-										const bubbleDisplay = truncateBubbleText(agent.bubbleText);
-
-										return (
-											<div
-												key={agent.roleId}
-												className={[
-													styles.agentNode,
-													dimmed ? styles.agentNodeDimmed : "",
-													isSelected ? styles.agentNodeSelected : "",
-												]
-													.filter(Boolean)
-													.join(" ")}
-												style={{
-													left: `${(point.x / SVG_WIDTH) * 100}%`,
-													top: `${(point.y / SVG_HEIGHT) * 100}%`,
-												}}
-											>
-												{showAgentBubble && bubbleDisplay ? (
-													<div
-														className={[
-															styles.bubble,
-															isUrgent ? styles.bubbleUrgent : "",
-														]
-															.filter(Boolean)
-															.join(" ")}
-													>
-														{bubbleDisplay}
-													</div>
-												) : null}
-
-												<button
-													aria-label={`${meta.title}, ${agent.zone}, ${agent.state}`}
-													className={[
-														styles.avatarButton,
-														isSelected ? styles.avatarSelected : "",
-														agent.state === "working" ||
-														agent.state === "thinking"
-															? styles.avatarWorking
-															: "",
-														agent.state === "waiting-developer"
-															? styles.avatarWaiting
-															: "",
-													]
-														.filter(Boolean)
-														.join(" ")}
-													style={{ backgroundColor: meta.color }}
-													type="button"
-													onClick={() => setSelectedRole(agent.roleId)}
-												>
-													<span className={styles.avatarTag}>
-														{meta.shortTag}
-													</span>
-												</button>
-												<span className={styles.avatarStateSub}>
-													{agent.state === "rate-limited" &&
-													agent.retryAfterSec !== undefined
-														? `${agent.retryAfterSec}s`
-														: agent.state}
-												</span>
-											</div>
-										);
-									})}
 								</div>
 							</div>
 						</div>
 					</div>
 
-					<aside className={styles.sidebarColumn}>
-						<Card className={styles.drawerCard} variant="white">
-							{selectedAgent ? (
-								<>
-									<div className={styles.drawerHeader}>
-										<div>
-											<h3 className={styles.drawerTitle}>
-												{ROLE_META[selectedAgent.roleId].title}
-											</h3>
-											<p className={styles.drawerMeta}>
-												{selectedAgent.model
-													? `Model: ${selectedAgent.model}`
-													: "Model: runtime default"}
-											</p>
-										</div>
-										<Button
-											aria-label="Close agent details"
-											size="icon"
-											onClick={() => setSelectedRole(null)}
-										>
-											<X size={16} />
-										</Button>
-									</div>
-
-									<div className={styles.drawerBadges}>
-										<span className={styles.badge}>
-											Zone: {selectedAgent.zone}
-										</span>
-										<span className={styles.badge}>
-											State: {selectedAgent.state}
-										</span>
-										{selectedAgent.tokenUsage !== undefined ? (
-											<span className={styles.badge}>
-												Tokens: {selectedAgent.tokenUsage.toLocaleString()}
-											</span>
-										) : null}
-										{selectedAgent.redacted ? (
-											<span
-												className={`${styles.badge} ${styles.badgeRedacted}`}
-											>
-												Sensitive pattern redacted
-											</span>
-										) : null}
-									</div>
-
-									{selectedAgent.currentStep ? (
-										<p className={styles.drawerDetail}>
-											<strong>Step:</strong> {selectedAgent.currentStep}
-										</p>
-									) : null}
-
-									<p className={styles.drawerDetail}>
-										{selectedAgent.detailText ??
-											selectedAgent.bubbleText ??
-											"No additional status details."}
-									</p>
-
-									{linkedArtifact ? (
-										<Button
-											size="sm"
-											variant="blue"
-											onClick={() => onOpenArtifact(linkedArtifact)}
-										>
-											Open {linkedArtifact.title}
-										</Button>
-									) : null}
-								</>
-							) : (
-								<>
-									<h3 className={styles.drawerTitle}>Agent Inspector</h3>
-									<p className={styles.drawerMeta}>
-										Click any employee in the office to inspect their current
-										task, zone, token usage, or blocker.
-									</p>
-								</>
-							)}
-						</Card>
-
-						<Card className={styles.tickerCard} variant="white">
-							<h3 className={styles.drawerTitle}>Live Activity Ticker</h3>
-							<div className={styles.tickerList}>
-								{session.events.length > 0 ? (
-									[...session.events].reverse().map((event) => (
-										<button
-											key={event.id}
-											className={styles.tickerItem}
-											type="button"
-											onClick={() => setSelectedRole(event.roleId)}
-										>
-											<span className={styles.tickerTime}>
-												{new Date(event.timestamp).toLocaleTimeString()} ·{" "}
-												{ROLE_META[event.roleId].shortTag} → {event.toZone}
-											</span>
-											<span>{event.summary}</span>
-										</button>
-									))
-								) : (
-									<p className={styles.drawerMeta}>
-										No timeline events recorded yet.
-									</p>
-								)}
-							</div>
-						</Card>
-					</aside>
+					<OfficeInspectorSidebar
+						events={session.events}
+						linkedArtifact={linkedArtifact}
+						selectedAgent={selectedAgent}
+						onOpenArtifact={onOpenArtifact}
+						onSelectRole={setSelectedRole}
+					/>
 				</div>
 
-				<footer className={styles.scrubberBar}>
-					{session.events.length > 0 ? (
-						<>
-							<Button
-								size="sm"
-								variant="yellow"
-								onClick={() => {
-									if (cursorIndex === null) {
-										setCursorIndex(0);
-										setIsPlaying(true);
-									} else {
-										setIsPlaying((prev) => !prev);
-									}
-								}}
-							>
-								{isPlaying ? <Pause size={14} /> : <Play size={14} />}
-								{isPlaying ? "Pause" : "Replay"}
-							</Button>
-
-							{([1, 2, 5] as const).map((nextSpeed) => (
-								<Button
-									key={nextSpeed}
-									size="sm"
-									variant={speed === nextSpeed ? "blue" : "white"}
-									onClick={() => setSpeed(nextSpeed)}
-								>
-									{nextSpeed}x
-								</Button>
-							))}
-
-							<input
-								aria-label="Replay timeline scrubber"
-								className={styles.scrubberRange}
-								max={session.events.length - 1}
-								min={0}
-								type="range"
-								value={cursorIndex ?? session.events.length - 1}
-								onChange={(event) => {
-									setIsPlaying(false);
-									setCursorIndex(Number(event.target.value));
-								}}
-							/>
-
-							<span className={styles.subtitle}>
-								Event {(cursorIndex ?? session.events.length - 1) + 1} /{" "}
-								{session.events.length}
-							</span>
-
-							{isScrubbing && session.mode === "live" ? (
-								<Button
-									size="sm"
-									variant="lime"
-									onClick={() => {
-										setIsPlaying(false);
-										setCursorIndex(null);
-									}}
-								>
-									Jump to Live
-								</Button>
-							) : null}
-						</>
-					) : (
-						<span className={styles.subtitle}>
-							No timeline events recorded — showing current snapshot.
+				{activeEvent ? (
+					<div
+						aria-live={speed <= 1 ? "polite" : "off"}
+						className={styles.dialoguePreviewBar}
+					>
+						<span
+							className={styles.dialogueRoleTag}
+							style={{
+								backgroundColor: ROLE_META[activeEvent.roleId].color,
+							}}
+						>
+							{ROLE_META[activeEvent.roleId].shortTag}
 						</span>
-					)}
-				</footer>
+						<div className={styles.dialogueContent}>
+							<p className={styles.dialogueMeta}>
+								{ROLE_META[activeEvent.roleId].title} · {activeEvent.toZone}
+								{activeStepLabel ? ` · ${activeStepLabel}` : ""}
+							</p>
+							<p className={styles.dialogueText}>{activeEvent.summary}</p>
+						</div>
+					</div>
+				) : null}
+
+				<OfficeScrubberFooter
+					activeStepLabel={activeStepLabel}
+					cursorIndex={cursorIndex}
+					eventCount={session.events.length}
+					isPlaying={isPlaying}
+					isScrubbing={isScrubbing}
+					mode={session.mode}
+					onSetCursorIndex={setCursorIndex}
+					onSetIsPlaying={setIsPlaying}
+					onSetSpeed={setSpeed}
+					speed={speed}
+				/>
 
 				<div aria-live="polite" className={styles.srOnly}>
 					{waitingAgent

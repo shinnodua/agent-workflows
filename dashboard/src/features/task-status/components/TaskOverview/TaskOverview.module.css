@@ -95,3 +95,10 @@
 .missing {
 	@apply text-sm font-bold text-black/50;
 }
+
+.cardActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}

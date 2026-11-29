@@ -7,11 +7,9 @@ import {
 } from "virtual:workspace-artifacts";
 import { useEffect, useRef, useState } from "react";
 import type {
-	ActionItem,
 	Artifact,
 	DashboardView,
 	DocumentModuleFilter,
-	DocumentModuleTab,
 	HardnessScanReport,
 	OfficeSessionSummaries,
 	ProjectProfile,
@@ -21,24 +19,18 @@ import type {
 import { artifactTypes } from "../../taskStatusConfig";
 import { buildActionItems, filterActionItems } from "../../utils/actionItems";
 import {
+	buildDocumentModuleTabs,
 	buildTaskGroups,
 	countDocumentsByModule,
 	filterArtifacts,
 	filterDocumentsByModule,
 	getVisibleFiles,
 } from "../../utils/artifactGrouping";
-import { ActionRequiredPanel } from "../ActionRequiredPanel/ActionRequiredPanel";
-import { ArtifactSummaryCards } from "../ArtifactSummaryCards/ArtifactSummaryCards";
-import { CategoryPanel } from "../CategoryPanel/CategoryPanel";
 import { DashboardHeader } from "../DashboardHeader/DashboardHeader";
-import { FilesPanel } from "../FilesPanel/FilesPanel";
-import { HardnessEngineeringPanel } from "../HardnessEngineeringPanel/HardnessEngineeringPanel";
-import { LifecyclePanel } from "../LifecyclePanel/LifecyclePanel";
 import { MarkdownDialog } from "../MarkdownDialog/MarkdownDialog";
 import { OfficeSimulationModal } from "../OfficeSimulationModal/OfficeSimulationModal";
 import { Sidebar } from "../Sidebar/Sidebar";
-import { TaskOverview } from "../TaskOverview/TaskOverview";
-import { WorkflowPanel } from "../WorkflowPanel/WorkflowPanel";
+import { TaskStatusContentPanel } from "./TaskStatusContentPanel";
 import styles from "./TaskStatusDashboard.module.css";
 
 type WorkspaceArtifactPayload = {
@@ -230,7 +222,7 @@ export function TaskStatusDashboard() {
 						generatedAt={generatedAt}
 						markdownMetadataCount={markdownMetadataCount}
 					/>
-					<ContentPanel
+					<TaskStatusContentPanel
 						activeArtifact={activeArtifact}
 						actionItems={actionItems}
 						activeView={activeView}
@@ -273,125 +265,4 @@ export function TaskStatusDashboard() {
 			) : null}
 		</>
 	);
-}
-
-function ContentPanel(props: {
-	activeArtifact: Artifact | null;
-	actionItems: ActionItem[];
-	activeView: DashboardView;
-	activeDocumentModule: DocumentModuleFilter;
-	artifacts: Artifact[];
-	documentModuleCounts: Record<DocumentModuleFilter, number>;
-	documentModuleTabs: DocumentModuleTab[];
-	hardnessReport: HardnessScanReport;
-	officeSessionSummaries?: OfficeSessionSummaries;
-	onOpenOffice: (task: TaskGroup) => void;
-	onSelectArtifact: (artifact: Artifact) => void;
-	onSelectDocumentModule: (module: DocumentModuleFilter) => void;
-	selectedType: (typeof artifactTypes)[number] | undefined;
-	taskGroups: ReturnType<typeof buildTaskGroups>;
-	visibleFiles: Artifact[];
-	visibleFilesTitle: string;
-}) {
-	const {
-		activeArtifact,
-		actionItems,
-		activeView,
-		activeDocumentModule,
-		artifacts,
-		documentModuleCounts,
-		documentModuleTabs,
-		hardnessReport,
-		officeSessionSummaries,
-		onOpenOffice,
-		onSelectArtifact,
-		onSelectDocumentModule,
-		selectedType,
-		taskGroups,
-		visibleFiles,
-		visibleFilesTitle,
-	} = props;
-
-	if (activeView === "task") {
-		return (
-			<>
-				<ArtifactSummaryCards artifacts={artifacts} />
-				<TaskOverview
-					officeSessionSummaries={officeSessionSummaries}
-					onOpenOffice={onOpenOffice}
-					onSelectArtifact={onSelectArtifact}
-					taskGroups={taskGroups}
-				/>
-				<FilesPanel
-					activeArtifact={activeArtifact}
-					files={visibleFiles}
-					onSelectArtifact={onSelectArtifact}
-					title={visibleFilesTitle}
-				/>
-			</>
-		);
-	}
-
-	if (activeView === "workflow") {
-		return <WorkflowPanel />;
-	}
-
-	if (activeView === "action-required") {
-		return (
-			<ActionRequiredPanel
-				items={actionItems}
-				onSelectArtifact={(item) => onSelectArtifact(item.artifact)}
-			/>
-		);
-	}
-
-	if (activeView === "lifecycle") {
-		return (
-			<LifecyclePanel
-				onSelectArtifact={onSelectArtifact}
-				taskGroups={taskGroups}
-			/>
-		);
-	}
-
-	if (activeView === "hardness") {
-		return <HardnessEngineeringPanel report={hardnessReport} />;
-	}
-
-	if (!selectedType) {
-		return null;
-	}
-
-	return (
-		<>
-			<CategoryPanel
-				activeDocumentModule={activeDocumentModule}
-				artifactsForType={visibleFiles}
-				documentModuleCounts={documentModuleCounts}
-				documentModuleTabs={documentModuleTabs}
-				onSelectArtifact={onSelectArtifact}
-				onSelectDocumentModule={onSelectDocumentModule}
-				type={selectedType}
-			/>
-			<FilesPanel
-				activeArtifact={activeArtifact}
-				files={visibleFiles}
-				onSelectArtifact={onSelectArtifact}
-				title={visibleFilesTitle}
-			/>
-		</>
-	);
-}
-
-function buildDocumentModuleTabs(
-	projectProfile: ProjectProfile,
-): DocumentModuleTab[] {
-	return [
-		{ module: "all", label: "All" },
-		{ module: "workspace", label: "Workspace" },
-		...projectProfile.repositories.map((repository) => ({
-			module: repository.id,
-			label: repository.name,
-		})),
-	];
 }

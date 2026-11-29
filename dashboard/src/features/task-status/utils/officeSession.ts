@@ -9,19 +9,21 @@ import type {
 	OfficeSessionSummary,
 	OfficeZone,
 } from "../../../types";
+import { isTaskActive, OFFICE_ROLES } from "./officeSessionDerive";
+import {
+	isValidOfficeArtifactPath,
+	sanitizeReadText,
+} from "./officeSessionSanitize";
 
 export const LIVE_FRESHNESS_MS = 10 * 60 * 1000;
-export const MAX_RENDERED_BUBBLE_CHARS = 36;
-
-export const OFFICE_ROLES: Array<{ roleId: OfficeRoleId; label: string }> = [
-	{ roleId: "coordinator", label: "Coordinator" },
-	{ roleId: "project-manager", label: "PM" },
-	{ roleId: "tech-lead", label: "Tech Lead" },
-	{ roleId: "ui-ux-designer", label: "UI/UX" },
-	{ roleId: "backend-developer", label: "Backend Dev" },
-	{ roleId: "frontend-developer", label: "Frontend Dev" },
-	{ roleId: "security", label: "Security" },
-];
+export { deriveOfficeSession, OFFICE_ROLES } from "./officeSessionDerive";
+export {
+	isValidOfficeArtifactPath,
+	MAX_ACTIVE_BUBBLE_CHARS,
+	MAX_PREVIEW_SUMMARY_CHARS,
+	MAX_RENDERED_BUBBLE_CHARS,
+	truncateBubbleText,
+} from "./officeSessionSanitize";
 
 const VALID_ROLES = new Set<OfficeRoleId>(OFFICE_ROLES.map((r) => r.roleId));
 const VALID_ZONES = new Set<OfficeZone>([
@@ -42,291 +44,63 @@ const VALID_STATES = new Set<AgentWorkState>([
 	"idle",
 ]);
 
-const READ_SECRET_PATTERNS = [
-	/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
-	/\bBasic\s+[A-Za-z0-9+/=]{8,}/gi,
-	/\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{12,}/g,
-	/\bsk-[A-Za-z0-9_-]{16,}/g,
-	/\bgh[pousr]_[A-Za-z0-9]{16,}/g,
-	/\bxox[baprs]-[A-Za-z0-9-]{10,}/g,
-	/\bAIza[0-9A-Za-z_-]{20,}/g,
-	/https?:\/\/[^/\s:@]+:[^/\s@]+@[^\s]+/gi,
-];
+export type OfficeAgentFilter =
+	| "all"
+	| "active"
+	| "waiting"
+	| "working"
+	| "meeting"
+	| "review"
+	| "break"
+	| "blocked";
 
-function sanitizeReadText(value: string | undefined): {
-	text: string | undefined;
-	redacted: boolean;
-} {
-	if (typeof value !== "string") return { text: undefined, redacted: false };
-	let cleaned = value
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: intentional sanitization of ANSI/control chars
-		.replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: intentional sanitization of control chars
-		.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
-		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
-		.replace(/\s+/g, " ")
-		.trim();
-	let redacted = false;
-	for (const pattern of READ_SECRET_PATTERNS) {
-		pattern.lastIndex = 0;
-		if (pattern.test(cleaned)) {
-			redacted = true;
-			pattern.lastIndex = 0;
-			cleaned = cleaned.replace(pattern, "[REDACTED]");
-		}
-	}
-	return { text: cleaned || undefined, redacted };
-}
-
-export function truncateBubbleText(
-	text: string | undefined,
-	maxChars = MAX_RENDERED_BUBBLE_CHARS,
-): string | undefined {
-	if (!text) return undefined;
-	const trimmed = text.trim();
-	if (!trimmed) return undefined;
-	if (trimmed.length <= maxChars) return trimmed;
-	return `${trimmed.slice(0, maxChars - 1).trimEnd()}…`;
-}
-
-export function isValidOfficeArtifactPath(
-	rawPath: string | undefined,
+export function matchesOfficeAgentFilter(
+	agent: OfficeAgentState,
+	filter: OfficeAgentFilter,
 ): boolean {
-	if (!rawPath) return false;
-	const normalized = rawPath.trim().replace(/\\/g, "/");
-	return (
-		normalized.length > 0 &&
-		!normalized.startsWith("/") &&
-		!normalized.includes("..") &&
-		!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized) &&
-		normalized.endsWith(".md")
-	);
-}
-
-function defaultAgents(now: string): OfficeAgentState[] {
-	return OFFICE_ROLES.map(({ roleId, label }) => ({
-		roleId,
-		label,
-		zone: "desk",
-		state: "idle",
-		updatedAt: now,
-	}));
-}
-
-function parseStepFromSummary(content: string): string | undefined {
-	return content.match(/^- Current step:\s*(.+)$/im)?.[1]?.trim();
-}
-
-function parseNextActionFromSummary(content: string): string | undefined {
-	return content
-		.match(/^- Next action or blocker, with owner:\s*(.+)$/im)?.[1]
-		?.trim();
-}
-
-function parseTotalTokensFromSummary(content: string): number | undefined {
-	const match = content.match(
-		/^- Cumulative input, output, and total tokens:[^\n]*?\btotal\s+(\d[\d,]*)/im,
-	);
-	if (!match?.[1]) return undefined;
-	const value = Number(match[1].replace(/,/g, ""));
-	return Number.isFinite(value) ? value : undefined;
-}
-
-function isTaskActive(status: string): boolean {
-	const normalized = status.trim().toLowerCase();
-	return (
-		normalized === "in-progress" ||
-		normalized === "in progress" ||
-		normalized === "blocked" ||
-		normalized === "need-design"
-	);
-}
-
-function isTaskCompleted(status: string): boolean {
-	const normalized = status.trim().toLowerCase();
-	return normalized === "complete" || normalized === "completed";
-}
-
-export function deriveOfficeSession(options: {
-	featureId: string;
-	title: string;
-	taskStatus: string;
-	taskSummary?: Artifact | "unavailable";
-	artifacts?: Artifact[];
-	evidenceArtifacts?: Artifact[];
-	now?: string;
-}): OfficeSession {
-	const now = options.now ?? new Date().toISOString();
-	const summaryArtifact =
-		options.taskSummary && options.taskSummary !== "unavailable"
-			? options.taskSummary
-			: undefined;
-	const content = summaryArtifact?.content ?? "";
-	const currentStep = content ? parseStepFromSummary(content) : undefined;
-	const nextAction = content ? parseNextActionFromSummary(content) : undefined;
-	const totalTokens = content
-		? parseTotalTokensFromSummary(content)
-		: undefined;
-	const normalizedStatus = options.taskStatus.trim().toLowerCase();
-	const agents = defaultAgents(now);
-	const events: OfficeEvent[] = [];
-
-	const firstArtifactPath =
-		summaryArtifact?.relativePath ?? options.artifacts?.[0]?.relativePath;
-	const meetingArtifact = (options.evidenceArtifacts ?? []).find((item) =>
-		item.relativePath.includes(options.featureId),
-	);
-
-	const setAgent = (roleId: OfficeRoleId, patch: Partial<OfficeAgentState>) => {
-		const index = agents.findIndex((a) => a.roleId === roleId);
-		if (index === -1) return;
-		const current = agents[index];
-		const nextZone = patch.zone ?? current.zone;
-		const nextState = patch.state ?? current.state;
-		agents[index] = {
-			...current,
-			...patch,
-			zone: nextZone,
-			state: nextState,
-		};
-		if (nextState !== "idle") {
-			events.push({
-				id: `derived-${roleId}-${events.length + 1}`,
-				timestamp: summaryArtifact?.modified ?? now,
-				roleId,
-				fromZone: "desk",
-				toZone: nextZone,
-				state: nextState,
-				summary: patch.bubbleText ?? `${current.label} ${nextState}`,
-			});
-		}
-	};
-
-	if (isTaskCompleted(normalizedStatus)) {
-		for (const { roleId } of OFFICE_ROLES) {
-			setAgent(roleId, {
-				zone: "desk",
-				state: "completed",
-				bubbleText: "Task completed",
-				currentStep: currentStep ?? "Completed",
-				activeArtifactPath: firstArtifactPath,
-			});
-		}
-	} else if (normalizedStatus === "blocked") {
-		setAgent("coordinator", {
-			zone: "lounge",
-			state: "waiting-developer",
-			bubbleText: "Waiting for developer",
-			detailText: nextAction ?? "Task is blocked awaiting developer input.",
-			currentStep,
-			activeArtifactPath: firstArtifactPath,
-		});
-		setAgent("tech-lead", {
-			zone: "lounge",
-			state: "waiting-developer",
-			bubbleText: "On break until unblocked",
-			currentStep,
-		});
-	} else if (isTaskActive(normalizedStatus)) {
-		const stepLower = (currentStep ?? "").toLowerCase();
-		if (stepLower.includes("meeting") || stepLower.includes("sprint")) {
-			for (const roleId of [
-				"project-manager",
-				"tech-lead",
-				"ui-ux-designer",
-				"backend-developer",
-				"frontend-developer",
-				"security",
-			] as OfficeRoleId[]) {
-				setAgent(roleId, {
-					zone: "meeting-room",
-					state: "meeting",
-					bubbleText: "In sprint meeting",
-					currentStep,
-					activeArtifactPath:
-						meetingArtifact?.relativePath ?? firstArtifactPath,
-				});
-			}
-		} else if (stepLower.includes("review")) {
-			setAgent("tech-lead", {
-				zone: "review-bay",
-				state: "reviewing",
-				bubbleText: "Code review",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-			setAgent("security", {
-				zone: "review-bay",
-				state: "reviewing",
-				bubbleText: "Security review",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (stepLower.includes("design")) {
-			setAgent("ui-ux-designer", {
-				zone: "desk",
-				state: "working",
-				bubbleText: "Designing UI/UX",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (stepLower.includes("prd")) {
-			setAgent("project-manager", {
-				zone: "desk",
-				state: "working",
-				bubbleText: "Drafting PRD",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else if (stepLower.includes("plan")) {
-			setAgent("tech-lead", {
-				zone: "desk",
-				state: "working",
-				bubbleText: "Writing architecture plan",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-		} else {
-			setAgent("coordinator", {
-				zone: "desk",
-				state: "working",
-				bubbleText: currentStep
-					? `Running: ${currentStep}`
-					: "Coordinating task",
-				detailText: nextAction,
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-			setAgent("backend-developer", {
-				zone: "desk",
-				state: "working",
-				bubbleText: "Implementing backend",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-			setAgent("frontend-developer", {
-				zone: "desk",
-				state: "working",
-				bubbleText: "Implementing UI",
-				currentStep,
-				activeArtifactPath: firstArtifactPath,
-			});
-		}
+	if (filter === "all") return true;
+	if (filter === "working") {
+		return agent.state === "working" || agent.state === "thinking";
 	}
+	if (filter === "meeting") return agent.zone === "meeting-room";
+	if (filter === "review") return agent.zone === "review-bay";
+	if (filter === "break") return agent.zone === "lounge";
+	if (filter === "waiting" || filter === "blocked") {
+		return (
+			agent.state === "waiting-developer" ||
+			agent.state === "rate-limited" ||
+			agent.state === "token-exhausted"
+		);
+	}
+	return (
+		agent.state === "working" ||
+		agent.state === "thinking" ||
+		agent.state === "meeting" ||
+		agent.state === "reviewing"
+	);
+}
 
-	return {
-		featureId: options.featureId,
-		title: options.title,
-		taskStatus: options.taskStatus,
-		currentStep,
-		mode: "derived",
-		hasSessionFile: false,
-		totalTokens,
-		meetingTopic: meetingArtifact ? "Sprint Meeting" : undefined,
-		agents,
-		events,
-		updatedAt: summaryArtifact?.modified ?? now,
+export function countAgentsByZone(
+	agents: OfficeAgentState[],
+): Record<OfficeZone, number> {
+	const counts: Record<OfficeZone, number> = {
+		desk: 0,
+		"meeting-room": 0,
+		lounge: 0,
+		"review-bay": 0,
 	};
+	for (const agent of agents) {
+		counts[agent.zone] = (counts[agent.zone] ?? 0) + 1;
+	}
+	return counts;
+}
+
+export function findLinkedArtifact(
+	artifacts: Artifact[],
+	activeArtifactPath: string | undefined,
+): Artifact | undefined {
+	if (!activeArtifactPath) return undefined;
+	return artifacts.find((a) => a.relativePath === activeArtifactPath);
 }
 
 export function resolveOfficeSession(options: {
@@ -398,6 +172,7 @@ export function resolveOfficeSession(options: {
 					summary:
 						sanitizeReadText(event.summary).text ??
 						`${event.roleId} ${event.state}`,
+					stepLabel: sanitizeReadText(event.stepLabel).text,
 				}))
 		: [];
 
@@ -470,6 +245,7 @@ export function applyReplayCursor(
 			activeArtifactPath: latest?.activeArtifactPath,
 			zone: event.toZone,
 			state: event.state,
+			currentStep: event.stepLabel ?? prev.currentStep,
 			bubbleText: event.summary,
 			updatedAt: event.timestamp,
 		});

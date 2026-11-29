@@ -82,5 +82,6 @@ Workspace setup, PRD and planning commands, research, design, dashboard structur
 - Do not push, publish packages, deploy resources, or change production configuration unless the user explicitly asks.
 - Run validation commands from the repository that owns the changed files. If a change spans repositories, validate each affected repository separately.
 - For root dashboard changes, run the relevant dashboard validation command: `bun run dashboard:typecheck`, `bun run dashboard:test`, `bun run dashboard:build`, or `bun run lint`.
+- For root `bin/` and `scripts/` changes, keep source and test files `<= 350` lines, extract pure/leaf helper modules without circular imports back to entry points, preserve existing CLI entry-point paths and public exports, and keep `biome check .` clean.
 - When creating or updating documentation inside a submodule (`modules/<submodule>/docs/...`), agents MUST also create or update a corresponding root mapping document in `docs/<submodule>/...` containing a relative Markdown link pointing to the submodule document.
 - When finishing cross-repo work, report which submodules changed and whether the root submodule pointers need to be committed.

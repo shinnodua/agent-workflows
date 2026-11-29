@@ -182,6 +182,7 @@ export type OfficeEvent = {
 	toZone: OfficeZone;
 	state: AgentWorkState;
 	summary: string;
+	stepLabel?: string;
 };
 
 export type OfficeSessionMode = "live" | "replay" | "derived";
