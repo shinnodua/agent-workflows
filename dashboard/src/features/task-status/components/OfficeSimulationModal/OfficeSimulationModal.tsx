@@ -370,6 +370,8 @@ export function OfficeSimulationModal(props: OfficeSimulationModalProps) {
 					</div>
 
 					<OfficeInspectorSidebar
+						artifacts={[...artifacts, ...evidenceArtifacts]}
+						inferredStatus={!session.hasSessionFile}
 						events={session.events}
 						linkedArtifact={linkedArtifact}
 						selectedAgent={selectedAgent}

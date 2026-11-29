@@ -45,14 +45,14 @@ function cleanMarkdownCell(raw: string): {
 	return { text: bounded, redacted: sanitized.redacted };
 }
 
-function normalizeRoleId(rawCell: string): OfficeRoleId | null {
+export function normalizeRoleId(rawCell: string): OfficeRoleId | null {
 	for (const [pattern, roleId] of ROLE_ALIAS_MAP) {
 		if (pattern.test(rawCell)) return roleId;
 	}
 	return null;
 }
 
-function splitMarkdownRow(line: string): string[] | null {
+export function splitMarkdownRow(line: string): string[] | null {
 	const trimmed = line.trim();
 	if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return null;
 	const cells = trimmed

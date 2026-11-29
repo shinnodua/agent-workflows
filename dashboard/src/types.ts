@@ -158,7 +158,33 @@ export type AgentWorkState =
 	| "completed"
 	| "idle";
 
+export type OfficeMessageContext = "meeting" | "review" | "other";
+
+export type OfficeMessageKind =
+	| "contribution"
+	| "note"
+	| "finding"
+	| "verdict"
+	| "reported";
+
+/** `source` = parsed from an artifact, `reported` = pushed by the agent, `placeholder` = not real speech. */
+export type OfficeMessageOrigin = "source" | "reported" | "placeholder";
+
+export type OfficeMessage = {
+	id: string;
+	roleId: OfficeRoleId;
+	context: OfficeMessageContext;
+	kind: OfficeMessageKind;
+	origin: OfficeMessageOrigin;
+	text: string;
+	timestamp?: string;
+	sourcePath?: string;
+	truncated?: boolean;
+	redacted?: boolean;
+};
+
 export type OfficeAgentState = {
+	messages?: OfficeMessage[];
 	roleId: OfficeRoleId;
 	label: string;
 	model?: string;

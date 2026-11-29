@@ -7,11 +7,13 @@ import type {
 	OfficeSession,
 	OfficeZone,
 } from "../../../types";
+import { parseMeetingMessages, placeholderMessage } from "./officeMessages";
 import {
 	defaultAgents,
 	emitWorkflowStepEvents,
 	isTaskActive,
 	isTaskCompleted,
+	MEETING_ROLES,
 	OFFICE_ROLES,
 	parseNextActionFromSummary,
 	parseStepFromSummary,
@@ -19,6 +21,7 @@ import {
 	safeArtifactPath,
 } from "./officeSessionDeriveHelpers";
 import {
+	DEFAULT_MEETING_DIALOGUE,
 	findMeetingArtifact,
 	parseMeetingDialogue,
 	parseWorkflowSteps,
@@ -248,6 +251,24 @@ export function deriveOfficeSession(options: {
 				bubbleText: "Implementing UI",
 				activeArtifactPath: firstArtifactPath,
 			});
+		}
+	}
+
+	if (hasMeetingEvidence) {
+		const meetingMessages = meetingArtifact
+			? parseMeetingMessages(meetingArtifact.content, meetingArtifactPath)
+			: [];
+		for (const roleId of MEETING_ROLES) {
+			const index = agents.findIndex((a) => a.roleId === roleId);
+			if (index === -1) continue;
+			const real = meetingMessages.filter((m) => m.roleId === roleId);
+			agents[index] = {
+				...agents[index],
+				messages:
+					real.length > 0
+						? real
+						: [placeholderMessage(roleId, DEFAULT_MEETING_DIALOGUE[roleId])],
+			};
 		}
 	}
 

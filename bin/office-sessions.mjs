@@ -51,6 +51,9 @@ export const OFFICE_STATES = [
 ];
 
 export const OFFICE_ZONES = ["desk", "meeting-room", "lounge", "review-bay"];
+export const OFFICE_MESSAGE_CONTEXTS = ["meeting", "review", "other"];
+export const MAX_MESSAGES_PER_ROLE = 50;
+const MAX_MESSAGE_LENGTH = 500;
 
 const ROLE_LABELS = {
 	coordinator: "Coordinator",
@@ -99,6 +102,18 @@ export function setOfficeAgentState(workspaceRoot, options) {
 	if (!OFFICE_ZONES.includes(zone)) {
 		throw new Error(
 			`Invalid --zone "${zone}". Expected one of: ${OFFICE_ZONES.join(", ")}`,
+		);
+	}
+	const messageContext =
+		options.context ??
+		(options.state === "meeting"
+			? "meeting"
+			: options.state === "reviewing"
+				? "review"
+				: "other");
+	if (!OFFICE_MESSAGE_CONTEXTS.includes(messageContext)) {
+		throw new Error(
+			`Invalid --context "${messageContext}". Expected one of: ${OFFICE_MESSAGE_CONTEXTS.join(", ")}`,
 		);
 	}
 
@@ -151,6 +166,39 @@ export function setOfficeAgentState(workspaceRoot, options) {
 		if (artifactPath !== undefined)
 			updatedAgent.activeArtifactPath = artifactPath;
 		if (wasRedacted) updatedAgent.redacted = true;
+		const messageText = sanitizeOfficeText(
+			options.detail ?? options.bubble,
+			MAX_MESSAGE_LENGTH,
+		);
+		const recordMessage =
+			messageText.text !== undefined &&
+			(options.detail !== undefined || options.context !== undefined);
+		if (recordMessage) {
+			const prevMessages = Array.isArray(prevAgent?.messages)
+				? prevAgent.messages
+				: [];
+			const last = prevMessages[prevMessages.length - 1];
+			const isDuplicate =
+				last?.text === messageText.text && last?.context === messageContext;
+			if (!isDuplicate) {
+				updatedAgent.messages = [
+					...prevMessages,
+					{
+						id: randomUUID(),
+						roleId: options.role,
+						context: messageContext,
+						kind: "reported",
+						origin: "reported",
+						text: messageText.text,
+						timestamp: now,
+						...(artifactPath !== undefined ? { sourcePath: artifactPath } : {}),
+						...(messageText.redacted ? { redacted: true } : {}),
+						...(messageText.truncated ? { truncated: true } : {}),
+					},
+				].slice(-MAX_MESSAGES_PER_ROLE);
+			}
+			if (messageText.redacted) updatedAgent.redacted = true;
+		}
 		if (options.retryAfter !== undefined) {
 			const parsedRetry = Number(options.retryAfter);
 			if (Number.isFinite(parsedRetry) && parsedRetry >= 0) {
@@ -251,6 +299,7 @@ export function officeCommand(workspaceRoot, args) {
 			zone: flags.zone,
 			bubble: flags.bubble,
 			detail: flags.detail,
+			context: flags.context,
 			step: flags.step,
 			model: flags.model,
 			artifact: flags.artifact,
@@ -268,6 +317,6 @@ export function officeCommand(workspaceRoot, args) {
 	}
 
 	throw new Error(
-		"Usage: workflows office set <feature-id> --role <role> --state <state> [--zone <zone>] [--bubble <text>] [--detail <text>] [--step <step>] [--model <model>] [--artifact <path>] [--tokens <n>] [--retry-after <sec>] | workflows office clear <feature-id>",
+		"Usage: workflows office set <feature-id> --role <role> --state <state> [--zone <zone>] [--bubble <text>] [--detail <text>] [--context <meeting|review|other>] [--step <step>] [--model <model>] [--artifact <path>] [--tokens <n>] [--retry-after <sec>] | workflows office clear <feature-id>",
 	);
 }

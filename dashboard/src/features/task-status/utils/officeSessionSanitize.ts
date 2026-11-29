@@ -11,6 +11,11 @@ const READ_SECRET_PATTERNS = [
 	/\bxox[baprs]-[A-Za-z0-9-]{10,}/g,
 	/\bAIza[0-9A-Za-z_-]{20,}/g,
 	/https?:\/\/[^/\s:@]+:[^/\s@]+@[^\s]+/gi,
+	/\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?[^\s"']{6,}["']?/gi,
+	/\bAKIA[0-9A-Z]{16}\b/g,
+	/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+	/\b(?:npm_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,})/g,
 ];
 
 export function sanitizeReadText(value: string | undefined): {
@@ -40,7 +45,7 @@ export function sanitizeReadText(value: string | undefined): {
 
 export function stripMarkdownLinksToPlainText(value: string): string {
 	return value
-		.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+		.replace(/\[([^\]]{1,200})\]\([^)]{1,500}\)/g, "$1")
 		.replace(/`([^`]+)`/g, "$1")
 		.trim();
 }

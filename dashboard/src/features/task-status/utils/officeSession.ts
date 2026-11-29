@@ -9,6 +9,7 @@ import type {
 	OfficeSessionSummary,
 	OfficeZone,
 } from "../../../types";
+import { messagesUpTo, sanitizeOfficeMessages } from "./officeMessages";
 import { isTaskActive, OFFICE_ROLES } from "./officeSessionDerive";
 import {
 	isValidOfficeArtifactPath,
@@ -135,8 +136,16 @@ export function resolveOfficeSession(options: {
 		const bubble = sanitizeReadText(fromRaw.bubbleText);
 		const detail = sanitizeReadText(fromRaw.detailText);
 		const step = sanitizeReadText(fromRaw.currentStep);
+		const derivedAgent = derived.agents.find((a) => a.roleId === roleId);
+		const reported = sanitizeOfficeMessages(fromRaw.messages, roleId);
+		const hasReportedMeeting = reported.some((m) => m.context === "meeting");
+		const derivedMessages = (derivedAgent?.messages ?? []).filter(
+			(m) => !(m.origin === "placeholder" && hasReportedMeeting),
+		);
+		const messages = [...derivedMessages, ...reported];
 		return {
 			...fromRaw,
+			messages: messages.length > 0 ? messages : undefined,
 			roleId,
 			label: fromRaw.label || label,
 			zone: VALID_ZONES.has(fromRaw.zone) ? fromRaw.zone : "desk",
@@ -243,6 +252,7 @@ export function applyReplayCursor(
 			...prev,
 			model: latest?.model,
 			activeArtifactPath: latest?.activeArtifactPath,
+			messages: messagesUpTo(latest?.messages, event.timestamp),
 			zone: event.toZone,
 			state: event.state,
 			currentStep: event.stepLabel ?? prev.currentStep,
