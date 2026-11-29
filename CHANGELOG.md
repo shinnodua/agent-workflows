@@ -1,5 +1,11 @@
 # agent-workflows
 
+## 0.2.12
+
+### Patch Changes
+
+- 7e2850e: feat(dashboard): add live office simulation view and cli state emitter
+
 ## 0.2.11
 
 ### Patch Changes
