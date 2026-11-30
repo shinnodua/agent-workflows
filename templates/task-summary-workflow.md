@@ -39,12 +39,12 @@ evidence before closing the step.
 
 ## Capture usage at step boundaries
 
-In a Codex session, call the checkpoint CLI as a separate tool action at the
-start of each step. Use the root workspace as `--root` when working in a
-submodule. Generate a new attempt ID for a retry. Call `finish` after saving
-the step's outcome and before doing work for the following step. Use `next`
-as that boundary when two steps run consecutively in the same feature. It
-uses one snapshot for the closing and opening counters.
+In a Codex, Antigravity, or Claude Code session, call the checkpoint CLI as a
+separate tool action at the start of each step. Use the root workspace as
+`--root` when working in a submodule. Generate a new attempt ID for a retry.
+Call `finish` after saving the step's outcome and before doing work for the
+following step. Use `next` as that boundary when two steps run consecutively in
+the same feature. It uses one snapshot for the closing and opening counters.
 
 ```sh
 workflows summary checkpoint start <feature-id> "<step>" <attempt-id>
@@ -52,7 +52,10 @@ workflows summary checkpoint finish <feature-id> "<step>" <attempt-id>
 workflows summary checkpoint next <feature-id> "<step>" <attempt-id> "<next-step>" <next-attempt-id>
 ```
 
-In the source repo use `node bin/workflows.js` in place of `workflows`.
+In the source repo use `node bin/workflows.js` in place of `workflows`. In a
+consumer workspace where `@shinnodua/agent-workflows` is installed as a local
+dependency and `workflows` is not on `$PATH`, use `bunx workflows`,
+`npx workflows`, or `./node_modules/.bin/workflows`.
 The checkpoint command writes usage into the existing summary. Create
 the summary from the template before the first `finish`. When research
 precedes the PRD, close its checkpoint under the provisional identity.
@@ -65,9 +68,10 @@ pausing for unrelated work. If a summary write fails, retry the same
 counter leaves a usage gap. Keep saving outcomes and import any later
 verified receipt for that step.
 
-If a fresh Codex thread has yet to emit usage at the first boundary, retry
-the same `start` (or `snapshot` for a child) before starting measurable work. An unavailable opening
-counter must stay unknown unless the runtime can verify its prior baseline.
+If a fresh Codex, Antigravity, or Claude Code session has yet to emit usage at
+the first boundary, retry the same `start` (or `snapshot` for a child) before
+starting measurable work. An unavailable opening counter must stay unknown
+unless the runtime can verify its prior baseline.
 If a process was stopped during its write and left a feature lock, verify no
 writer is still active before removing the empty
 `.agent-workflows/summary-checkpoints/<feature-id>.lock` directory. Retry the
